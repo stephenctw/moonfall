@@ -22,7 +22,7 @@ This DApp's back-end is written in Python, so to run it in your machine you need
 In order to start the back-end, run the following commands in a dedicated terminal:
 
 ```shell
-cd werewolf/
+cd core/
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
@@ -46,3 +46,9 @@ INFO:__main__:Sending finish
 ```
 
 After that, you can interact with the application normally [as explained above](#interacting-with-the-application).
+
+## Test the flow
+
+```shell
+python3 -m pytest
+```

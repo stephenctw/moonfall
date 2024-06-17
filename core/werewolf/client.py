@@ -152,7 +152,7 @@ def main(player_index):
             if g._game_result != "":
                 break
 
-        
+
         g = n.inspect()
 
     print("game ended.\n")

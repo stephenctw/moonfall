@@ -1,0 +1,4 @@
+jsonpickle
+python-cartesi
+requests
+rsa

@@ -17,6 +17,7 @@ import json
 import random
 
 Role = Enum("Role", ["MODERATOR", "WEREWOLF", "VILLAGER", "UNKNOWN"])
+Phase = Enum("Phase", ["JOIN", "DISPATCH", "DAY", "NIGHT", "END"])
 # 1 werewolf, 4 villagers, 1 moderator
 NUMBER_OF_PLAYER = 6
 
@@ -112,29 +113,47 @@ class Player:
         if self.role == Role.MODERATOR:
             raise ValueError("moderator cannot move")
 
-        if self._has_moved:
+        if self.has_moved:
             raise ValueError("player has already moved")
 
-        self._has_moved = True
+        self.has_moved = True
 
     def vote(self, candidate):
         if self.role == Role.MODERATOR:
             raise ValueError("moderator cannot vote")
 
-        if self._has_voted:
+        if self.has_voted:
             raise ValueError("voter has already voted")
 
-        if not candidate._can_be_voted:
+        if not self.alive:
+            raise ValueError("dead player cannot vote")
+
+        if not candidate.can_be_voted:
             raise ValueError("candidate cannot be voted")
 
-        self._has_voted = True
-        candidate._votes_got += 1
+        if not candidate.alive:
+            raise ValueError("candidate is already dead")
 
-        return candidate._votes_got
+        self.has_voted = True
+        candidate.votes_got = candidate.votes_got + 1
+
+        return candidate.votes_got
+
+    def eliminate(self):
+        if self.role == Role.MODERATOR:
+            raise ValueError("moderator cannot be eliminated")
+
+        if not self.alive:
+            raise ValueError("player is already eliminated")
+
+        self.alive = False
+
+    def reset_move(self):
+        self.has_moved = False
 
     def reset_vote(self):
-        self._has_voted = False
-        self._votes_got = 0
+        self.has_voted = False
+        self.votes_got = 0
 
     def print(self):
         print(f"""player {self.id} plays {self.role}, alive: {self.alive}, has_moved: {self.has_moved},
@@ -145,103 +164,88 @@ class Game:
     """
     Werewolf game state
 
-    The game can last for several rounds to finish. For each round, the werewolf kills one villager during the night,
-    the moderator will anounce the victim the next day.
-    The remaining villagers try to vote out the suspicious werewolf, who will be killed based on the vote.
-    When there's a tie, revote is required.
-    The game ends when all players from one party are all killed.
+    The game phase can be one of the following exclusively:
+    `join` phase - waiting for players to join a new game
+    `dispatch` phase - all players joined, a MODERATOR is selected by backend,
+                        waiting for the MODERATOR to dispatch roles to players
+    `day` phase - all(except MODERATOR) active players submit their votes for the werewolf
+    `night` phase - all active players submit their actions at night, only werewolf has the right to kill,
+                        all actions are encrypted and only the MODERATOR knows what really happen,
+                        and the MODERATOR should reveal the decrypted event by the end of the phase
     """
 
     def __init__(self):
         self.__reset()
 
     def __reset(self):
-        self._started = False
-        self._is_daytime = True
-        self._rounds = 0
-        self._players = {}
-        self._move_history = []
-        self._moves = 0
-        self._votes = 0
         self._alives = {}
-        self._moderator = ""
-        self._werewolf = ""
         self._game_result = ""
+        self._moderator = ""
+        self._move_history = []
+        self._phase = Phase.JOIN
+        self._players = {}
+        self._werewolf = ""
 
-    def __try_get_player(self, id: str):
-        return self._players.get(id)
+        self._moves_of_the_phase = 0
+        self._rounds = 0
+        self._votes_of_the_round = 0
 
     def __get_player(self, id: str):
-        player = self._players.get(id)
+        player = self.__try_get_player(id)
 
         if player is None:
             raise ValueError("player is not found")
 
         return player
 
-    def __advance(self):
-        self._rounds += 1
+    def __try_get_player(self, id: str):
+        return self._players.get(id)
+
+    def __assign_encrypted_role(self, id: str, e: str):
+        # player must exist
+        player = self.__get_player(id)
+        if player.role == Role.MODERATOR:
+            raise ValueError("cannot assign role to MODERATOR again")
+
+        player.encrypted_role = e
 
     def __toggle_day(self):
-        self._is_daytime = not self._is_daytime
-        self._moves = 0
-        for v in self._alives:
-            player = self.__get_player(v)
-            player.has_moved = False
+        if self._phase == Phase.DAY:
+            self._phase = Phase.NIGHT
+        elif self._phase == Phase.NIGHT:
+            self._phase = Phase.DAY
+            self._rounds += 1
+        else:
+            raise ValueError("toggle day in the wrong phase")
 
-        if self._is_daytime:
-            self.__advance()
+        for v in self._alives:
+            # reset permissions of alive players
+            player = self.__get_player(v)
+            player.reset_move()
+            player.reset_vote()
+
+        self._moves_of_the_phase = 0
 
     def __kill(self, victim_id: str):
+        # victim must exist
         victim = self.__get_player(victim_id)
 
-        if not victim.alive:
-            raise ValueError("victim already died")
-
-        victim.alive = False
+        victim.eliminate()
         self._alives.remove(victim_id)
 
         self.__toggle_day()
 
-    def new_player(self, data):
-        id = data["metadata"]["msg_sender"].upper()
-        pub_key = data["payload"]
+    def __finish(self):
+        werewolf = self.__get_player(self._werewolf)
 
-        if len(self._players) >= NUMBER_OF_PLAYER:
-            raise ValueError("game is full, please join the next one")
-
-        if self._started:
-            raise ValueError("game has started, please join the next one")
-
-        if self.__try_get_player(id) is not None:
-            raise ValueError("player already joined")
-
-        self._players[id] = Player(id, pub_key)
-
-        if len(self._players) == NUMBER_OF_PLAYER:
-            # TODO: select one player to be the moderator
-            # moderator should assign roles to other player
-            moderator = random.choice(list(self._players.keys()))
-            # print(f"moderator: {moderator}")
-
-            self._players[moderator].role = Role.MODERATOR
-            self._players[moderator].can_be_voted = False
-            self._moderator = moderator
-
-    def reveal_role(self, player, payload):
-        key = rsa.PrivateKey.load_pkcs1(bytes.fromhex(payload), "DER")
-        role = rsa.decrypt(bytes.fromhex(player.encrypted_role), key)
-        player.role = role
-        if role == Role.WEREWOLF:
-            self._werewolf = player.id
-
-    def finish(self):  # def finish(self, payload):
-        if len(self._werewolf) == 0 and len(self._alives) == 2:
+        if werewolf.alive and len(self._alives) == 2:
             self._game_result = "WEREWOLF WIN!!!"
-        elif len(self._werewolf) != 0 and self._werewolf not in self._alives:
+        elif not werewolf.alive:
             self._game_result = "VILLAGER WIN!!!"
         else:
             print("game is not finished")
+
+        self._phase = Phase.END
 
         # private_keys_dict = json.loads(bytes.fromhex(payload).decode())
         # # TODO: replay the game with moderator key revealed
@@ -276,68 +280,85 @@ class Game:
 
         # self.__reset()
 
-    def handle_inspect(self):
-        state = jsonpickle.encode(self, keys=True)
-        return state
-
-    def handle_advance(self, data):
-        if not self._started:
-            if len(self._players) == NUMBER_OF_PLAYER:
-                self.dispatch_roles(data)
-            else:
-                self.new_player(data)
-        else:
-            player_id = data["metadata"]["msg_sender"].upper()
-            player = self.__get_player(player_id)
-            if self._game_result != "":
-                self.reveal_role(player, data["payload"])
-            elif player_id not in self._alives and player.role == Role.UNKNOWN:
-                self.reveal_role(player, data["payload"])
-                # "finish" = "0x66696e697368"
-            elif data["payload"][:12] == "66696e697368":
-                # self.finish(data["payload"][12:])
-                self.finish()
-            elif self._is_daytime:
-                self.handle_vote(data)
-            else:
-                self.handle_night(data)
-
-    def handle_night(self, data):
-        if data["metadata"]["msg_sender"].upper() == self._moderator:
-            self.handle_kill(bytes.fromhex(data["payload"]).decode())
-        else:
-            self.handle_move(data)
-
-    def handle_move(self, data):
-        player_id = data["metadata"]["msg_sender"].upper()
-
+    def __decrypt_role(self, player_id, private_key):
         player = self.__get_player(player_id)
+        role_name = rsa.decrypt(bytes.fromhex(player.encrypted_role), private_key).decode()
+        if role_name == Role.WEREWOLF.name:
+            player.role = Role.WEREWOLF
+            self._werewolf = player_id
+        elif role_name == Role.VILLAGER.name:
+            player.role = Role.VILLAGER
+        else:
+            raise ValueError("unknown role decrypted")
+
+    def new_player(self, id, pub_key):
+        if self._phase != Phase.JOIN:
+            raise ValueError("game isn't open to new players")
+
+        if self.__try_get_player(id) is not None:
+            raise ValueError("player has already joined")
+
+        self._players[id] = Player(id, pub_key)
+
+        if len(self._players) == NUMBER_OF_PLAYER:
+            # enough players to start a new game
+            # select one player to be the MODERATOR
+            # MODERATOR should assign roles to all other players
+            moderator = random.choice(list(self._players.keys()))
+            # print(f"moderator: {moderator}")
+
+            self._players[moderator].role = Role.MODERATOR
+            self._players[moderator].can_be_voted = False
+            self._moderator = moderator
+            self._phase = Phase.DISPATCH
+
+    def dispatch_roles(self, id, encrypted_roles):
+        if id != self._moderator:
+            raise ValueError("only moderator can dispatch roles")
+
+        if len(encrypted_roles) != (NUMBER_OF_PLAYER - 1):
+            raise ValueError("all players should get assigned a role")
+
+        for p, e in encrypted_roles.items():
+            self.__assign_encrypted_role(p, e)
+
+        self._alives = set(list(encrypted_roles.keys()))
+        self._phase = Phase.NIGHT
+
+    def secrete_move(self, id, encrypted_move):
+        # player must be alive
+        player = self.__get_player(id)
 
         if not player.alive:
-            raise ValueError("player already died")
+            raise ValueError("player is already dead")
+
+        if player.has_moved:
+            raise ValueError("player has made his secrete move")
 
         player.move()
-        self._moves += 1
-        self._move_history.append(data)
+        self._moves_of_the_phase += 1
+        self._move_history.append((id, encrypted_move))
 
-    def handle_vote(self, data):
-        voter_id = data["metadata"]["msg_sender"].upper()
-        candidate_id = bytes.fromhex(data["payload"]).decode()
+    def kill(self, id: str, victim_id: str):
+        if self._phase != Phase.NIGHT:
+            raise ValueError("can only kill at night")
 
+        if id != self._moderator:
+            raise ValueError("only moderator can send kill")
+
+        if self._moves_of_the_phase != len(self._alives):
+            raise ValueError("everyone has to make a move")
+
+        self.__kill(victim_id)
+
+    def vote(self, voter_id, candidate_id):
         voter = self.__get_player(voter_id)
-
-        if not voter.alive:
-            raise ValueError("voter already died")
-
         candidate = self.__get_player(candidate_id)
 
-        if not candidate.alive:
-            raise ValueError("candidate already died")
-
         voter.vote(candidate)
-        self._votes += 1
+        self._votes_of_the_round += 1
 
-        if self._votes == len(self._alives):
+        if self._votes_of_the_round == len(self._alives):
             # sort the votes of alives in decending order
             alives = list(
                 filter(lambda p: p.alive, self._players.values()))
@@ -350,40 +371,32 @@ class Game:
                 filter(lambda p: p.votes_got == highest, alives))
             if len(highest_ties) > 1:
                 print("revote!")
-                self._votes = 0
                 # more than one highest vote, requires revote
                 for v in alives:
-                    self._players[v._id].can_be_voted = False
-                    self._players[v._id].votes_got = 0
-                    self._players[v._id].has_voted = False
+                    self._players[v._id].reset_vote()
+                    self._players[tie._id].can_be_voted = False
 
                 for tie in highest_ties:
                     self._players[tie._id].can_be_voted = True
             else:
-                for v in alives:
-                    self._players[v._id].can_be_voted = True
-                    self._players[v._id].votes_got = 0
-                    self._players[v._id].has_voted = False
                 self.__kill(highest_candidate)
 
-    def handle_kill(self, victim_id: str):
-        if self._moves != len(self._alives):
-            raise ValueError("everyone has to make a move")
+            self._votes_of_the_round = 0
 
-        self.__kill(victim_id)
+    def reveal(self, id, private_keys):
+        if id != self._moderator:
+            raise ValueError("only moderator can send reveal")
 
-    def dispatch_roles(self, data):
-        if data["metadata"]["msg_sender"].upper() != self._moderator:
-            raise ValueError("only moderator can dispatch roles")
+        for p, k in private_keys.items():
+            if p == self._moderator:
+                continue
 
-        encrypted_roles = json.loads(bytes.fromhex(data["payload"]).decode())
+            self.__decrypt_role(p, rsa.PrivateKey.load_pkcs1(bytes.fromhex(k), "DER"))
 
-        for p, e in encrypted_roles.items():
-            self.__get_player(p).encrypted_role = e
+        self.__finish()
 
-        self._alives = set(list(encrypted_roles.keys()))
-        self._started = True
-        self.__toggle_day()
+    def state(self):
+        return jsonpickle.encode(self, keys=True)
 
     def print(self):
         print("==================================================================")

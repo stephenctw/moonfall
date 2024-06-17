@@ -1,5 +1,3 @@
-
-
 import subprocess
 import jsonpickle
 from werewolf.model import Game
