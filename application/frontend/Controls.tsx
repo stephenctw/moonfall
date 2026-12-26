@@ -1,0 +1,225 @@
+import { app, unit } from "../../infrastructure/deployment/deployment";
+import { name } from "../../infrastructure/networking/players";
+import { Enrollment } from "../../infrastructure/sessions/Enrollment";
+import { RoleSetup } from "./RoleSetup";
+import { seats, move, reveal } from "./crypto";
+import type { Game } from "./model";
+
+export function Controls({
+  g,
+  who,
+  play,
+  busy,
+  blocked,
+  now,
+  secret,
+  chain,
+  target,
+  pick,
+  options,
+}: {
+  g: Game;
+  who: string;
+  play: (a: string, v?: unknown, optIn?: boolean) => Promise<boolean>;
+  busy: boolean;
+  blocked: boolean;
+  now: number;
+  secret: string;
+  chain: string;
+  target: string;
+  pick: (player: string) => void;
+  options: string[];
+}) {
+  const remaining = g.deadline - now;
+  const closed = g.phase === "closed",
+    mod = who === g.moderator,
+    member = !!g.keys[who],
+    alive = g.alive.includes(who);
+  const order = (action: string, submit: (p: string) => void) => (
+    <>
+      <p>Select a seat or use the list, then confirm.</p>
+      <select
+        aria-label="Target"
+        value={options.includes(target) ? target : ""}
+        onChange={(e) => pick(e.target.value)}
+      >
+        <option value="">Choose a player</option>
+        {options.map((p) => (
+          <option key={p} value={p}>
+            {name(p)}
+          </option>
+        ))}
+      </select>
+      <button
+        disabled={!options.includes(target)}
+        onClick={() => submit(target)}
+      >
+        {action}
+      </button>
+    </>
+  );
+  const expected = (
+    {
+      lobby: "waiting for players",
+      draw: "all six seats",
+      deal: "moderator",
+      confirm: "players",
+      night: "living players",
+      resolve: "moderator",
+      vote: "living players",
+      reveal: name(g.victim),
+      audit: "moderator",
+    } as Record<string, string>
+  )[g.phase];
+
+  if (closed)
+    return (
+      <>
+        <h2>{g.result.winner ? g.result.winner + " wins" : g.result.status}</h2>
+        {g.result.violations?.map((v, i) => (
+          <p key={i}>
+            {v.reason} · {name(v.actor)}{" "}
+            {v.expected &&
+              "expected " + name(v.expected) + " / got " + name(v.actual!)}
+          </p>
+        ))}
+        <p>
+          {chain ||
+            (!app
+              ? g.result.settled
+                ? "Practice credits released"
+                : "Pending practice settlement"
+              : "Checking Dave…")}
+        </p>
+        {!app && !g.result.settled && (
+          <button onClick={() => play("settle")}>Release test credits</button>
+        )}
+        {member &&
+          ((!mod && g.result.roles) || g.result.timeout) &&
+          !g.challenges.includes(who) && (
+            <div>
+              <p>
+                Rechecks the recorded result once. This does not reverse payouts
+                or open a Dave tournament.
+              </p>
+              <button onClick={() => play("challenge")}>
+                Challenge · replay again
+              </button>
+            </div>
+          )}
+        <p>Challenges logged · {g.challenges.length}</p>
+      </>
+    );
+  if (
+    remaining <= 0 &&
+    app &&
+    mod &&
+    g.phase !== "audit" &&
+    Object.keys(g.roles).length &&
+    now < g.deadline + 330
+  )
+    return (
+      <button
+        onClick={() =>
+          play(
+            "audit",
+            Promise.resolve().then(() => reveal(g, who)),
+          )
+        }
+      >
+        Review expired turn · publish evidence
+      </button>
+    );
+  if (remaining <= 0)
+    return app ? (
+      <button onClick={() => play("timeout")}>Submit timeout</button>
+    ) : (
+      <p>Closing expired room…</p>
+    );
+  if (g.phase === "lobby" && !member)
+    return (
+      <Enrollment
+        stake={g.stake}
+        disabled={busy || blocked}
+        submit={(enabled) => play("join", undefined, enabled)}
+      >
+        Register seat {g.stake ? "· " + g.stake + " " + unit : ""}
+      </Enrollment>
+    );
+  if (g.phase === "draw" && g.pending.includes(who))
+    return (
+      <RoleSetup
+        key={g.turn}
+        g={g}
+        who={who}
+        busy={busy}
+        play={play}
+        action="draw"
+      />
+    );
+  if (g.phase === "deal" && mod)
+    return (
+      <RoleSetup
+        key={g.turn}
+        g={g}
+        who={who}
+        busy={busy}
+        play={play}
+        action="deal"
+      />
+    );
+  if (g.phase === "confirm" && g.pending.includes(who)) {
+    if (!secret) return <p>Checking your encrypted role…</p>;
+    if (secret !== "W" && secret !== "V")
+      return <p>Role could not be verified. Confirmation withheld.</p>;
+    return (
+      <RoleSetup
+        key={g.turn}
+        g={g}
+        who={who}
+        busy={busy}
+        play={play}
+        action="confirm"
+      />
+    );
+  }
+  if (g.phase === "night" && alive && !g.moves[who]) {
+    if (secret === "V")
+      return (
+        <button onClick={() => play("move", move(g, who, "-"))}>Sleep</button>
+      );
+    if (secret === "W")
+      return order("Hunt", (p) =>
+        play("move", move(g, who, String(seats(g).indexOf(p)))),
+      );
+  }
+  if (g.phase === "resolve" && mod)
+    return (
+      <>
+        <p>Wolf’s order is preselected. Changes are checked during replay.</p>
+        {order("Announce victim", (p) => play("kill", p))}
+      </>
+    );
+  if (g.phase === "vote" && g.pending.includes(who))
+    return order("Cast public vote", (p) => play("vote", p));
+  if (
+    (g.phase === "reveal" && who === g.victim) ||
+    (g.phase === "audit" && mod)
+  )
+    return (
+      <>
+        <p>Publish this seat’s one-game key to verify the evidence.</p>
+        <button
+          onClick={() =>
+            play(
+              mod ? "audit" : "reveal",
+              Promise.resolve().then(() => reveal(g, who)),
+            )
+          }
+        >
+          {mod ? "Run verification" : "Reveal role"}
+        </button>
+      </>
+    );
+  return <p>Next · {expected}</p>;
+}

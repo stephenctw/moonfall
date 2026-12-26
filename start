@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
+if [[ ${1:-} == env ]]; then
+  if [[ -e .env || -L .env ]]; then
+    echo 'Keeping existing .env. See .env.example for available settings.'
+  else
+    (umask 077; set -o noclobber; cat .env.example > .env)
+    echo 'Created .env. Set TESTNET_OPERATOR or MAINNET_OPERATOR to a public MetaMask address.'
+  fi
+  exit 0
+fi
 if [[ ${1:-} == deploy && ( $# == 1 || ${2:-} == --help ) ]]; then
   cat <<'HELP'
+./start env   # Create .env without replacing existing settings
 ./start deploy devnet
-./start deploy testnet|mainnet 0xOPERATOR [--build-only]
+./start deploy testnet|mainnet [0xOPERATOR] [--build-only]
 ./start deploy testnet|mainnet --resume
-./start site testnet|mainnet 0xAPPLICATION https://YOUR-NODE
+./start site testnet|mainnet [0xAPPLICATION https://YOUR-NODE]
 
 testnet uses Sepolia. mainnet uses real ETH and CTSI.
 Pass the public fee wallet address only. Review and sign locally in MetaMask.
@@ -15,10 +25,10 @@ HELP
   exit 0
 fi
 if ! command -v npm >/dev/null; then echo 'Install Node.js 24 with npm first.'; exit 1; fi
-export PATH="$PWD/frontend/node_modules/.bin:$PATH"
-if ! cmp -s frontend/package-lock.json frontend/node_modules/.installed; then
-  npm ci --prefix frontend --no-audit --no-fund
-  cp frontend/package-lock.json frontend/node_modules/.installed
+export PATH="$PWD/node_modules/.bin:$PATH"
+if ! cmp -s package-lock.json node_modules/.installed; then
+  npm ci --no-audit --no-fund
+  cp package-lock.json node_modules/.installed
 fi
 prepare_python() {
    if ! python3 -c 'import sys; assert sys.version_info >= (3,11)' 2>/dev/null; then
@@ -32,7 +42,7 @@ prepare_python() {
    fi
 }
 with_chat() {
-   node frontend/relay.mjs &
+   node infrastructure/networking/relay.mjs &
    relay=$!
    trap 'kill "$relay" 2>/dev/null || true' EXIT
    "$@"
@@ -45,39 +55,55 @@ if [[ ${1:-} == sepolia-build ]]; then
    set -- deploy testnet "${2:?Supply the public operator address}" --build-only
 fi
 case "${1:-local}" in
+ test-node-recovery)
+   exec node tests/frontend/restart.mjs "${2:?Supply the dispute application}" "${3:?Supply the settled dispute room}" ;;
+ test-recovery)
+   prepare_python
+   exec python3 -m tests.backend.recovery ;;
+ test-sepolia)
+   shift
+   exec node tests/frontend/sepolia.mjs "$@" ;;
+ soak)
+   shift
+   prepare_python
+   exec python3 -m tests.backend.soak "$@" ;;
  test)
    unset VITE_APP VITE_CHAIN_ID VITE_RPC_URL VITE_NODE_URL VITE_CHAT_URL
    prepare_python
-   node --test frontend/deploy/*.test.mjs
+   node --test tests/frontend/*.test.mjs
    python3 -m unittest discover
+   python3 -m tests.backend.recovery
    playwright install chromium --only-shell
-   python3 -m backend.tests.browser ;;
+   python3 -m tests.backend.browser ;;
  local)
    unset VITE_APP VITE_CHAIN_ID VITE_RPC_URL VITE_NODE_URL VITE_CHAT_URL
    prepare_python
-   npm run build --prefix frontend
-   with_chat python3 -m backend.local ;;
+   npm run build
+   with_chat python3 -m infrastructure.practice ;;
+ monitor)
+   shift
+   exec node infrastructure/cartesi/keeper.mjs "$@" --monitor ;;
  keeper)
    shift
-   exec node frontend/keeper.mjs "$@" ;;
+   exec node infrastructure/cartesi/keeper.mjs "$@" ;;
  mock)
-   node frontend/mock.mjs "${2:-}" "${3:-}" ;;
+   node infrastructure/tokens/mock.mjs "${2:-}" "${3:-}" ;;
  sepolia-ui)
-   exec node frontend/deploy/run.mjs site testnet "${@:2}" ;;
+   exec node infrastructure/deployment/run.mjs site testnet "${@:2}" ;;
  site)
-   exec node frontend/deploy/run.mjs "$@" ;;
+   exec node infrastructure/deployment/run.mjs "$@" ;;
  prt|dispute|deploy)
    mkdir -p .moonfall
    exec 9>.moonfall/build.lock
    flock -n 9 || { echo 'Another Cartesi build is running.'; exit 1; }
-   if [[ -e backend/deployment.json ]]; then echo 'Review the leftover deployment configuration before rebuilding.'; exit 1; fi
-   mkdir -p frontend/node_modules/.sdk-tools
+   if [[ -e infrastructure/tokens/deployment.json ]]; then echo 'Review the leftover deployment configuration before rebuilding.'; exit 1; fi
+   mkdir -p node_modules/.sdk-tools
    for tool in docker sh env cat git docker-credential-desktop.exe docker-credential-desktop docker-credential-pass; do
-     if command -v "$tool" >/dev/null; then ln -sf "$(command -v "$tool")" "frontend/node_modules/.sdk-tools/$tool"; fi
+     if command -v "$tool" >/dev/null; then ln -sf "$(command -v "$tool")" "node_modules/.sdk-tools/$tool"; fi
    done
-   export MOONFALL_SDK_PATH="$PWD/frontend/node_modules/.bin:$PWD/frontend/node_modules/.sdk-tools"
+   export MOONFALL_SDK_PATH="$PWD/node_modules/.bin:$PWD/node_modules/.sdk-tools"
    if [[ $1 == deploy ]]; then
-     exec node frontend/deploy/run.mjs "$@"
+     exec node infrastructure/deployment/run.mjs "$@"
    fi
    export PATH="$MOONFALL_SDK_PATH"
    cartesi build
@@ -87,14 +113,17 @@ case "${1:-local}" in
  verify)
    prepare_python
    app="${2:?Pass the fresh dispute devnet application address}"
-   node frontend/mock.mjs "$app"
-   node frontend/devnet.mjs "$app"
-   node frontend/tournament.mjs "$app"
+   node infrastructure/tokens/mock.mjs "$app"
+   room="dusk-$(date +%s)"
+   MOONFALL_TEST_ROOM="$room" node tests/frontend/devnet.mjs "$app"
+   node tests/frontend/tournament.mjs "$app" 0
    scripts/seed-epoch 1
-   node frontend/tournament.mjs "$app" ;;
+   node tests/frontend/tournament.mjs "$app" 1
+   node tests/frontend/settlement.mjs "$app" "$room"
+   ./start monitor "$app" --once ;;
  web)
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL
    export VITE_APP="${2:?Pass the local application address}"
-   with_chat vite frontend --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [deploy devnet|deploy testnet|mainnet OPERATOR [--build-only]|site NETWORK APP HTTPS_NODE|local|test|prt|dispute|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+   with_chat vite application/frontend --host 127.0.0.1 --port 5174 --strictPort ;;
+ *) echo 'Use ./start [env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|local|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac

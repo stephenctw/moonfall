@@ -1,0 +1,109 @@
+"""Bounded public views for clients and the timeout keeper."""
+
+import re
+from heapq import nsmallest
+from itertools import islice
+
+from infrastructure.tokens.assets import UNIT
+from infrastructure.validation import require
+
+PAGE_SIZE = 20
+
+
+def summary(game):
+    return {
+        "id": game.id,
+        "phase": game.phase,
+        "turn": game.turn,
+        "deadline": game.deadline,
+        "pending": game.pending,
+        "players": list(game.keys),
+        "stake": game.stake,
+        "status": game.result.get("status"),
+        "challenges": len(game.challenges),
+    }
+
+
+def lobby(state, query):
+    who = query.get("who", "")
+    require(isinstance(who, str) and (not who or re.fullmatch("0x[0-9a-f]{40}", who)))
+    page, history = query.get("page", 0), query.get("history", 0)
+    require(all(type(n) is int and 0 <= n < 2**31 for n in [page, history]))
+    watch = query.get("watch", [])
+    require(
+        isinstance(watch, list)
+        and len(watch) <= 64
+        and all(isinstance(k, str) for k in watch)
+    )
+    games = state.games.values()
+
+    def mine():
+        return (g for g in games if who in g.keys)
+
+    total = sum(1 for _ in mine()) if query.get("mine") else len(games)
+    listed = mine() if query.get("mine") else games
+    page = min(page, max(0, (total - 1) // PAGE_SIZE))
+    rooms = islice(listed, page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+    assets = state.assets
+    records = assets.withdrawals.get(who, []) if assets else []
+    end = max(0, len(records) - history * PAGE_SIZE)
+    balances = {who: state.balances.get(who, state.initial)} if who else {}
+    if not assets:
+        balances["deployer"] = state.balances.get("deployer", 0)
+    return {
+        "initial": state.initial,
+        "balances": balances,
+        "assets": assets.settings if assets else None,
+        "profit": str(assets.profit)
+        if assets and who == assets.settings["operator"]
+        else "0",
+        "dust": {who: str(assets.dust.get(who, 0))} if assets else {},
+        "withdrawals": {who: records[max(0, end - PAGE_SIZE) : end][::-1]},
+        "nonce": len(records),
+        "locked": sum(g.locked(who) for g in mine() if not g.result),
+        "turns": [
+            summary(g)
+            for g in nsmallest(
+                PAGE_SIZE,
+                (g for g in mine() if who in g.pending),
+                key=lambda g: g.deadline,
+            )
+        ],
+        "games": [summary(g) for g in rooms],
+        "total": total,
+        "page": page,
+        "pageSize": PAGE_SIZE,
+        "cleared": [k for k in watch if k in state.settled],
+        "exists": query.get("room", "") in state.games
+        or query.get("room", "") in state.settled,
+    }
+
+
+def accounting(state):
+    assets = state.assets
+    require(assets)
+    locked = (
+        sum(
+            sum(game.locked(p) for p in game.keys)
+            for game in state.games.values()
+            if not game.result
+        )
+        * UNIT
+    )
+    available = sum(state.balances.values()) * UNIT + sum(assets.dust.values())
+    issued = assets.issued
+    return {
+        key: str(amount)
+        for key, amount in {
+            "deposited": assets.deposited,
+            "available": available,
+            "locked": locked,
+            "profit": assets.profit,
+            "issued": issued,
+            "difference": assets.deposited
+            - available
+            - locked
+            - assets.profit
+            - issued,
+        }.items()
+    }

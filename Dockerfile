@@ -8,7 +8,7 @@ ARG MACHINE_GUEST_TOOLS_SHA256SUM=aa669d8b6f2b24554f144d8915697ee157b9837bf87e86
 
 ################################################################################
 # riscv64 base stage
-FROM --platform=linux/riscv64 cartesi/python:3.13.2-slim-noble AS base
+FROM --platform=linux/riscv64 cartesi/python:3.13.2-slim-noble@sha256:85a4ea4c3b3f0159b4ffce8ead19a0426d061f12693c1226795fbb67ce50b436 AS base
 
 ARG APT_UPDATE_SNAPSHOT
 ARG DEBIAN_FRONTEND=noninteractive
@@ -51,7 +51,9 @@ EOF
 ENV PATH="/opt/cartesi/bin:${PATH}"
 
 WORKDIR /opt/cartesi/dapp
-COPY backend ./backend
+COPY application/__init__.py application/session-actions.json ./application/
+COPY application/backend ./application/backend
+COPY infrastructure ./infrastructure
 ENV PYTHONHASHSEED=0 ROLLUP_HTTP_SERVER_URL="http://127.0.0.1:5004"
 ENTRYPOINT ["rollup-init"]
-CMD ["/usr/bin/python3", "-m", "backend.rollups"]
+CMD ["/usr/bin/python3", "-m", "infrastructure.cartesi.rollups"]

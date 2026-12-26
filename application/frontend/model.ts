@@ -1,0 +1,105 @@
+// JSON views returned by the game registry and the commands the UI sends.
+type MapText = Record<string, string>;
+export type Room = {
+  turn: number;
+  id: string;
+  players: string[];
+  pending: string[];
+  deadline: number;
+  stake: number;
+  phase: string;
+  status?: string;
+  challenges: number;
+};
+export type Lobby = {
+  page: number;
+  pageSize: number;
+  total: number;
+  locked: number;
+  nonce: number;
+  cleared: string[];
+  exists: boolean;
+  turns: Room[];
+  now: number;
+  profit: string;
+  withdrawals: Record<
+    string,
+    {
+      nonce: number;
+      amount: string;
+      output: number;
+      input: number;
+      profit: boolean;
+    }[]
+  >;
+  dust: MapText;
+  assets?: { chain: number; operator: string; token: string; portal: string };
+  games: Room[];
+  balances: Record<string, number>;
+  initial: number;
+};
+export type Game = {
+  replay?: string;
+  id: string;
+  moderator: string;
+  fee: number;
+  stake: number;
+  keys: MapText;
+  sessions?: MapText;
+  phase: string;
+  deadline: number;
+  due: number;
+  round_deadline: number;
+  capped: boolean;
+  pending: string[];
+  at_risk: Record<string, number>;
+  turn: number;
+  round: number;
+  alive: string[];
+  roles: MapText;
+  confirmed: string[];
+  interruption: { missing?: string };
+  votes: MapText;
+  moves: MapText;
+  candidates: string[];
+  victim: string;
+  revealed: MapText;
+  challenges: string[];
+  history: {
+    time: number;
+    turn: number;
+    actor: string;
+    action: string;
+    value: unknown;
+  }[];
+  result: {
+    timeout?: "round" | "turn";
+    missing?: string;
+    pending?: string[];
+    penalties?: Record<string, number>;
+    waived?: Record<string, string>;
+    deadline?: number;
+    status?: string;
+    winner: string;
+    payouts: Record<string, number>;
+    violations?: {
+      reason: string;
+      actor: string;
+      expected?: string;
+      actual?: string;
+    }[];
+    roles?: MapText;
+    settled?: boolean;
+    index: number;
+    block: number;
+  };
+};
+export type Command = {
+  game: string;
+  action: string;
+  version: number;
+  turn?: number;
+  stake: number;
+  fee: number;
+  value: unknown;
+};

@@ -1,0 +1,10 @@
+[
+  "draw",
+  "deal",
+  "confirm",
+  "move",
+  "kill",
+  "vote",
+  "reveal",
+  "audit"
+]
