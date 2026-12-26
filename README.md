@@ -1,47 +1,30 @@
 # Moonfall · Cartesi Werewolf
 
-**Build a decentralized game with Python and React.** Fork Moonfall, change a rule in Python, and try it in the browser. Local practice needs no wallet, Solidity, or knowledge of Cartesi dispute resolution.
-
-Moonfall is a six-seat Werewolf game with one wolf, four villagers and a moderator. The same Python rules run in practice and inside the Cartesi Machine. On a local chain you can also try MetaMask, test token deposits and withdrawals, and independent verification. [Public deployments](#deploy-to-devnet-testnet-or-mainnet) are experimental.
+**Build a decentralized game with Python and React.** Moonfall seats one wolf, four villagers and a moderator. Devnet, Sepolia and Ethereum mainnet send moves through Cartesi’s InputBox to the Python game in the Cartesi Machine.
 
 [Developer quickstart](docs/customizing.md) · [Interactive rules](docs/game-flow.html) · [Printable guide](docs/game-flow.pdf) · [Game map](docs/game-map.png) · [Operations and recovery](docs/operations.md)
 
-## Try a free match
+## Play Devnet
 
-Run `./start` and choose **Play solo** for one human and five bots, **Pass and play** for two people sharing a device and four bots, or **Watch a match** for six bots. Human players take the first available non-moderator seats after the random draw. The computer handles setup, reveals and the final audit. Solo play shows your role automatically. In pass and play, hand over the device before tapping **Show my role**. At night sleep or hunt. During the day cast a public vote. Bots pick randomly from legal targets, avoiding themselves when possible.
+Use Linux or WSL with Node.js 24, npm, Python 3.11+, flock and Docker with Compose, Buildx and riscv64 emulation. Start Docker, then run
+
+```sh
+./start devnet
+```
+
+Open [Moonfall](http://127.0.0.1:5174/) when Vite is ready. `./start` is equivalent. The old `local` and `demo` commands now start the same stack. The first run downloads dependencies and builds the machine. The launcher starts Anvil, Rollups contracts, a Dave validator, an ERC-20 mock, the timeout keeper, chat and the UI. It deposits 30,000 mCTSI per local seat via the Portal on a fresh chain. No wallet setup is needed for bots. **Use a trusted machine and network.** Docker publishes port 6751 with unlocked development accounts. Keep it firewalled. Never send real assets to development addresses.
+
+Ctrl+C stops the stack. Treat local balances and matches as disposable. To attach to a node you already started, run `./start devnet 0xAPPLICATION`. This funds low balances and leaves the existing node running on exit. See `.moonfall/devnet.log` for the managed CLI output. For a quick check without Docker, run `./start test`.
+
+Choose **Play solo** for one human and five bots, **Pass and play** for two people sharing a device and four bots, or **Watch a match** for six bots. Enter your own name before starting solo play, or two distinct names for pass and play. After the random draw, the first available non-moderator seats take the chosen names. Bots skip names already in use. A rematch keeps your names even when the moderator changes. The computer handles setup, victory checks and the final audit. Solo play shows your role automatically. In pass and play, hand over the device before tapping **Show my role**. At night sleep or hunt. During the day cast a public vote. In **Village chat**, bots debate who the wolf might be before voting. Name a living bot during your daytime turn to get a reply. Bots use local dialogue templates, public eliminations and earlier votes. They vote for the suspects they name. Your messages stay in this match and do not change their planned votes.
 
 **Catch a cheating moderator** offers two cases. **Announce the wolf** produces an immediate apparent village win. **Announce the wrong villager** substitutes a different villager on the first night. Play continues through the public vote, and any later hunt follows the wolf’s order. Both cases expose the false announcement at audit. Use **Jump to discrepancy** to compare the announcement with the verified order. **Challenge result** submits a player challenge and rechecks the verdict and payouts. Live validator disputes use a separate PRT process.
 
-Every bot match uses simulated 2,500 CTSI deposits. There are no wallet requests, gas fees, token transfers or withdrawals. Time advances one second per input and pauses while you decide. The demo keeps keys in memory and clears the match when you leave. All seats share a device, so use this mode for practice only. Wallet-connected rooms have no built-in bots.
+Each seat stakes 2,500 mCTSI. Local Anvil accounts sign automatically in these modes, spending test ETH. Block time and deadlines keep advancing while you decide. Keep the tab open until settlement. Leaving discards the in-memory game keys and can lead to a timeout and forfeiture. All six seats share the browser. Bot chat stays in the page. Testnet and mainnet use the human lobby and MetaMask only.
 
-Open **Developer console** below the replay to inspect commands, state, responses and challenges. The display hides one-game private keys. In manual rooms it shows the recorded gameplay history and current result.
+Open **Developer console** below the replay to inspect InputBox transaction hashes, gas costs in wei, blocks, input indexes, epochs and Cartesi notices. The display hides one-game private keys. Player challenges use the archived settlement notice. Start another match while validators finalize the previous one.
 
-### Standalone browser demo
-
-Run `./start demo` with Node.js 24, npm, Python 3.11+ and curl. Open the URL printed by the launcher. It uses [port 5176](http://127.0.0.1:5176/) by default and selects a free port if needed. The build caches a checksum-verified Pyodide runtime. The first match loads about 14 MB of engine files before compression. A browser worker runs the Python registry locally. No practice server, chat relay, wallet or RPC service is needed.
-
-For static HTTPS hosting use `./start build-demo` and publish only `.moonfall/demo/`. The optional **Publish free practice** workflow runs manually on main after GitHub Pages is configured for GitHub Actions. It tests the static site before deployment. Keep the regular practice server on loopback.
-
-## Start a practice game
-
-For manual play with six seats, use the room controls below the free demo choices.
-
-With Python 3.11+, Node.js 24 and npm installed, run
-
-```sh
-./start
-```
-
-Open [the village](http://127.0.0.1:5173). The first start downloads dependencies. Python needs the cryptography package or venv and pip to install it. Docker and a wallet are optional for practice. Stop with Ctrl+C. Practice restores compact balance totals and replays active rooms with their original timestamps from `.moonfall.sqlite3` on restart. It has no InputBox. Keep the journal private. Deadlines continue during downtime.
-
-1. Enter a short room name, leave the deposit free, and create the room. This creates an off-chain reservation. You can leave for free before registration starts.
-2. Use the suggested **Switch to** button to seat the other five people. Click **Join room** on each seat. When six are ready, switch to the first seat and click **Start registration**. Switch through the other five seats and click **Register seat**. The first seat has no special role in the draw.
-3. Switch through the pending seats to open their contributions automatically. Once the draw names a moderator, switch to that seat to trigger the automatic deal, then switch through the five player seats. Each active seat decrypts and confirms its role automatically. For a group on one computer, keep other players away from the screen when checking roles.
-4. At night every villager sleeps and the wolf selects a victim. The moderator sees the wolf's selection and announces a victim. Change the selection to demonstrate misconduct.
-5. Switch to the fallen player and reveal the role. Each survivor selects a candidate and clicks **Cast public vote**. Everyone can see who voted for whom as votes arrive. On a tie, all survivors vote again on the two or three leading candidates. A four-way tie draws three names for the revote. The village wins by eliminating the wolf. The wolf wins at parity.
-6. The moderator runs verification. Review the history, rerun verification as a player, and release the test credits once. Open **All rooms** to start another game at any point.
-
-Practice seats can impersonate each other by design. Each browser stores separate ephemeral game keys in local storage. Use **Back up or restore this seat** before leaving the original browser. A passphrase protects the game key file. Store both separately. InputBox replay reconstructs submitted actions and published evidence. It cannot recover a private key that has never been submitted. The published reveal keys belong only to this game. Never use a wallet key for a game key.
+For human multiplayer, connect MetaMask in the same lobby. Enter a public display name when creating or joining a room. Names must be unique within the room, ignoring case. Use 1–20 characters and start with a letter or number. The existing off-chain reservation signature covers your name. No extra transaction is needed. See [local wallet setup](#local-cartesi-and-metamask).
 
 ## Make it your own
 
@@ -62,7 +45,7 @@ Run commands from the repository root. If you used the previous layout, npm now 
 
 ## Local Cartesi and MetaMask
 
-Use Docker with Compose, Buildx and Linux riscv64 emulation. This project pins the PRT-capable CLI 2.0.0-beta.1, SDK 0.12.0-beta.1 and guest tools 0.18.1. The launcher uses the SDK's emulator to avoid conflicts with older host binaries.
+The one-command launcher already includes the MetaMask lobby. To manage the node, deposits and UI separately, use the commands below and start `./start keeper APP --submit` in another terminal for automatic timeouts. This project pins the PRT-capable CLI 2.0.0-beta.1, SDK 0.12.0-beta.1 and guest tools 0.18.1. The launcher uses the SDK's emulator to avoid conflicts with older host binaries.
 
 ```sh
 ./start deploy devnet
@@ -103,11 +86,11 @@ Run `./start env` to create an owner-only, Git-ignored `.env` from [.env.example
 ./start env
 # Edit .env and set TESTNET_OPERATOR
 ./start deploy testnet
-# After registration, set TESTNET_APP, TESTNET_NODE_URL and TESTNET_CHAT_URL
+# After registration, set TESTNET_APP and TESTNET_NODE_URL
 ./start site testnet
 ```
 
-Keep private keys, seed phrases, signer endpoints and API secrets out of these settings. The operator is public in the machine image. The app address, HTTPS node URL, optional public chain RPC and required WSS relay URL are published with the site. MetaMask signs the deployment. Validator and keeper signing remain separate.
+Keep private keys, seed phrases, signer endpoints and API secrets out of these settings. The operator is public in the machine image. The app address, HTTPS node URL, optional public chain RPC and any custom WSS relay URL are published with the site. MetaMask signs the deployment. Validator and keeper signing remain separate.
 
 Explicit command arguments override shell settings, which override the matching fields in the root `.env`. The existing `VITE_RPC_URL` and `VITE_CHAT_URL` shell overrides take priority over network-specific URLs. The launcher reads only the listed fields. Changing the address in `.env` affects new builds only. `--resume` uses the operator saved in the snapshot.
 
@@ -148,10 +131,10 @@ Keep template hash verification enabled. Start the node and validator services, 
 Expose the node's `/inspect/0xAPPLICATION` and `/rpc` through HTTPS. Restrict CORS to the site origin, rate-limit requests and keep administrative methods private. On the build machine run
 
 ```sh
-VITE_CHAT_URL=wss://YOUR_RELAY VITE_RPC_URL=https://YOUR_PUBLIC_ETHEREUM_RPC ./start site testnet 0xAPPLICATION https://YOUR_CARTESI_NODE
+VITE_RPC_URL=https://YOUR_PUBLIC_ETHEREUM_RPC ./start site testnet 0xAPPLICATION https://YOUR_CARTESI_NODE
 ```
 
-The command verifies the on-chain contracts, machine hash and inspected guest settings, then prints the static `site/` directory to host over HTTPS. Only publish that directory. All Vite values are public. Use a browser-accessible chain RPC. The waiting room and optional chat share `VITE_CHAT_URL=wss://...` at build time and a reverse proxy to the relay configured with `CHAT_ORIGIN`, `VITE_NODE_URL` and `VITE_APP`. Public networks use manual wallet signing.
+The command verifies the on-chain contracts, machine hash and inspected guest settings, then prints the static `site/` directory to host over HTTPS. Only publish that directory. All Vite values are public. Use a browser-accessible chain RPC. Waiting rooms, text and voice share the [WebSocket relay](docs/operations.md#separate-the-services). The UI defaults to `wss://<game-host>/chat`. Proxy `/chat/` to the relay or set a separate WSS base in the site build. Public networks use manual wallet signing.
 
 ### Waiting rooms, registration and wallet approval
 
@@ -163,7 +146,7 @@ The first registration creates the actual game. Everyone else selects **Register
 
 Keep the room open with the correct account selected. After the last player joins, each client requests a signature to open its contribution. The selected moderator’s client then prepares the encrypted deal. When a player receives a valid wolf or villager role, their client requests confirmation. By default, approve each transaction in MetaMask. The client remembers attempted submissions across refreshes. If a request is declined or the chain is slow, check the wallet before using the retry button. An unreadable or unknown role is never auto-confirmed.
 
-Before each seat’s first registration transaction, the local devnet dialog offers **Auto-sign this game**, initially unchecked. Public networks use manual confirmation. If you check it, the MetaMask transaction registers a fresh temporary signer for that seat and room. The tab can then sign draw openings, deals, confirmations, night moves, announcements, votes, reveals and verification. You still choose your moves. Each vote takes one transaction, including on a revote. Timeouts, challenges, revocation and new games always require your wallet. Chat uses a separate off-chain signature.
+Before each seat’s first registration transaction, the local devnet dialog offers **Auto-sign this game**, initially unchecked. Public networks use manual confirmation. If you check it, the MetaMask transaction registers a fresh temporary signer for that seat and room. The tab can then sign draw openings, deals, confirmations, night moves, announcements, votes, victory checks and verification. You still choose your moves. Each vote takes one transaction, including on a revote. Timeouts, challenges, revocation and new games always require your wallet. Chat uses a separate off-chain signature.
 
 The temporary key stays in tab memory and is separate from the role key. Reloading returns you to manual signing. **Revoke auto-sign in MetaMask** discards the tab key immediately. Approve the revocation to remove the registered permission in the game, even if you have already refreshed. If declined, the permission remains registered until revoked or the match closes. Closing a match clears all its permissions.
 
@@ -179,23 +162,31 @@ Start a fresh isolated devnet instead of the normal PRT session.
 ./start verify 0xYOUR_APPLICATION_ADDRESS
 ```
 
-The verifier uses local unlocked Anvil accounts, funds the seats through the Portal, creates a room and submits 32 gameplay inputs including a dishonest kill, reveal, audit and player challenge. The first tournament covers the initial empty epoch. The script advances the scripted vandal's timeout on Anvil, checks the honest commitment won, copies the public epoch 1 checkpoint from the challenger to the scripted validator, then verifies the game epoch tournament. Both epochs must contain an actual validator match and the honest commitment must win. The verifier checks that Dave finalized the audit input, validates the settlement notice against the application contract, rejects an altered notice and reconciles custody. This takes several minutes and advances the local chain clock. Run it once on a fresh deployment without unrelated games. The devnet node names, validator accounts and port are specific to this CLI configuration. Quit the Cartesi process with q.
+The verifier uses local unlocked Anvil accounts, funds the seats through the Portal, creates a room and submits 32 gameplay inputs including a dishonest announcement, victory check, audit and player challenge. The first tournament covers the initial empty epoch. The script advances the scripted vandal's timeout on Anvil, checks the honest commitment won, copies the public epoch 1 checkpoint from the challenger to the scripted validator, then verifies the game epoch tournament. Both epochs must contain an actual validator match and the honest commitment must win. The verifier checks that Dave finalized the audit input, validates the settlement notice against the application contract, rejects an altered notice and reconciles custody. This takes several minutes and advances the local chain clock. Run it once on a fresh deployment without unrelated games. The devnet node names, validator accounts and port are specific to this CLI configuration. Quit the Cartesi process with q.
 
 A game challenge reruns the deterministic verifier on recorded evidence. It cannot open a Dave tournament by itself. Independent validators dispute conflicting machine commitments at epoch scope. A dispute can delay settlement of later inputs. It does not lock a player's account or prevent another game from progressing. The application emits provisional allocations as notices. Replaying the same program cannot correct a defect in its rules. Future independent validators should compare execution commitments against the deployed machine image.
 
 ## Communication
 
+The waiting room publishes display names alongside wallet addresses. Choose a nickname you are comfortable sharing. Names stay outside InputBox, and wallets determine moves, votes and payouts. Participating tabs remember the last 20 starting rosters in session storage for chat and replay. Other tabs without a roster show abbreviated addresses.
+
 Join chat from a seated browser. Wallet sessions sign a one-use room challenge off-chain. Voice requires an explicit click and microphone permission. Open two browser windows on different seats to try it. Leaving voice, closing chat or switching rooms stops microphone capture.
 
-The loopback WebSocket relay (5273 for practice, 5274 for wallet rooms) forwards text and 16 kHz mono audio to room members. It has no history store. The relay can read messages and audio. This is a local demo without end-to-end encryption or remote access. Messages and audio never enter the game journal or blockchain and cannot be challenged. Private conversations and collusion are outside the replay guarantee.
+The loopback WebSocket relay (5274 for wallet rooms) forwards text and 16 kHz mono audio to room members. It has no history store. The relay can read messages and audio. The relay has no end-to-end encryption. A public deployment needs a WSS proxy. Messages and audio never enter the game journal or blockchain and cannot be challenged. Private conversations and collusion are outside the replay guarantee.
 
 Each seat registers a fresh P-256 public key and commits to a private draw contribution. After the sixth registration, each seat opens its contribution. The guest checks each commitment and hashes the room ID, addresses, keys and openings in registration order. The result selects one of the six seats as moderator. The order in which openings arrive has no effect. A participant can still refuse to open and lose their deposit.
 
 The deal derives the wolf from the committed moderator secret, room ID and ordered seat addresses and public keys. Replay checks that draw after the moderator reveals the one-game secret. This detects substitution after registration. It assumes independently generated seat keys and cannot prevent a moderator colluding with the other participants or abandoning unfavorable rooms. Roles and night orders use ECDH and AES-GCM. The moderator never needs the players' private keys. Day votes send the candidate address in plaintext. Each living player may vote once per ballot, including for themselves. Accepted choices are final and public in match history. The last vote triggers counting.
 
+### Role privacy after elimination
+
+The board shows **Fallen** until final verification. No eliminated player publishes a private key. The moderator’s browser opens the surviving role boxes locally after each elimination and submits only `continue` or `finish`. In a wallet game the moderator signs this input unless a supported game session handles it. No surviving wolves means a village win. Wolves win when they equal or outnumber the other survivors.
+
+The final audit publishes the moderator’s one-game evidence key. Replay opens the deal and night orders, verifies every victory check and penalizes a moderator who ends play prematurely or continues after victory. An interrupted game can also require this evidence to resolve penalties. The moderator can see roles during play. With a single wolf, continued play can imply that a fallen player was a villager. The current deal and payouts still assume one wolf and four villagers.
+
 ## Fees and incentives
 
-Practice starts each seat with 100,000 credits. Chain balances start at zero. Paid rooms start at 2,500 per seat. All six participants post the same amount. Each registration binds the stake and gas allowance to the approved terms. Paid wallet registration requires a recent gas check, a responsive node and sufficient balance. The UI blocks registration if the local fee estimate exceeds one third of the moderator bonus. Unfilled rooms refund in full. Once a room fills, the host earns 4% of each stake at settlement, including timeouts and invalid games. Only the pinned operator can withdraw that profit.
+Chain balances start at zero. Paid rooms start at 2,500 per seat. All six participants post the same amount. Each registration binds the stake and gas allowance to the approved terms. Paid wallet registration requires a recent gas check, a responsive node and sufficient balance. The UI blocks registration if the local fee estimate exceeds one third of the moderator bonus. Unfilled rooms refund in full. Once a room fills, the host earns 4% of each stake at settlement, including timeouts and invalid games. Only the pinned operator can withdraw that profit.
 
 For six deposits of 2,500 the total is 15,000. The host gets 600 and the seats share 14,400. A verified village win pays four villagers 2,900 each and the moderator 2,800. A wolf win pays the wolf 4,400, four villagers 1,800 each and the moderator 2,800. These returns scale with the gross stake.
 
@@ -218,9 +209,9 @@ Replay checks the deal, orders and victim announcements. A bad deal invalidates 
 
 When you owe an action, a sticky clock shows the local deadline and counts down through grace. Use **Your action** to jump to the controls. The clock and lobby highlight your turn in amber at 60 seconds, pulse red at 30 seconds and pulse faster at 10 seconds. Reduced motion keeps the color and text warnings without animation. The browser tab tracks your earliest pending turn across rooms. Enable **Turn alerts** to hear reminders and receive background notifications where supported.
 
-Each night starts a ten-minute round. An elimination always grants the full 150-second reveal window, even beyond the round boundary. Each required action gets its own clock. Simultaneous players start together. Submitting removes a player from the waiting list without extending anyone else's deadline. A tied first ballot always opens a revote. If necessary the round extends just enough to allow 90 seconds including grace. Further revotes must fit the round deadline.
+Each night starts a ten-minute round. An elimination always grants the full 150-second moderator victory check, even beyond the round boundary. Each required action gets its own clock. Simultaneous players start together. Submitting removes a player from the waiting list without extending anyone else's deadline. A tied first ballot always opens a revote. If necessary the round extends just enough to allow 90 seconds including grace. Further revotes must fit the round deadline.
 
-**Tied votes.** A 2–1–1 result eliminates the sole leader. A 2–2 split keeps both leaders on the ballot. In a 1–1–1–1 split, the game draws three of the four for the ballot. Everyone still alive votes again, including the player left off the ballot. After three revotes, or when less than 90 seconds remain after a revote, a remaining tie triggers a draw to eliminate one of the tied leaders. That player reveals normally. Play continues until the wolf is eliminated or reaches parity.
+**Tied votes.** A 2–1–1 result eliminates the sole leader. A 2–2 split keeps both leaders on the ballot. In a 1–1–1–1 split, the game draws three of the four for the ballot. Everyone still alive votes again, including the player left off the ballot. After three revotes, or when less than 90 seconds remain after a revote, a remaining tie triggers a draw to eliminate one of the tied leaders. The moderator checks the surviving factions. Play continues until the wolf is eliminated or reaches parity.
 
 Both draws use the six original contributions in registration order, the room, round, draw purpose and tied candidates. The draw is public and predictable once the candidate set is known. The moderator has no casting vote. Replay recomputes the selection. Practice rooms created with older versions retain their original voting rules on restart.
 
@@ -231,16 +222,16 @@ Both draws use the six original contributions in registration order, the room, r
 | Deal roles or announce victim | 2 minutes | 2,500 from the moderator bond |
 | Confirm role or submit night move | 2 minutes | 2,500 per missing player |
 | Vote or revote | 3 minutes | 2,500 per missing voter |
-| Reveal after elimination | 2 minutes | 2,500 from the eliminated player |
+| Check victory after elimination | 2 minutes | 2,500 from the moderator |
 | Submit final audit evidence | 5 minutes outside the round | 2,500 from the moderator bond |
 
 All required actions except lobby registration have a 30-second grace period. Inputs must arrive strictly before the displayed turn deadline. A capped ballot includes the full 30 seconds of grace. A missed required duty costs the full stake unless replay waives it because of an invalid prerequisite or no eligible recipient remains. Once roles are dealt, a timeout enters a separate five-minute evidence review with 30 seconds of grace. This review starts at the expired deadline even if a keeper is late. The moderator can submit the secret directly during that window. Replay checks the deal and all submitted orders and outcomes before allocating penalties. Withholding the audit forfeits the bond. A timeout before the deal needs no secret. Only the affected room stops.
 
-Practice submits elapsed timeouts automatically. On chain anyone can submit a timeout in MetaMask, including after the review deadline. Block timestamps decide acceptance. To exercise a late input, run `node tests/frontend/devnet.mjs 0xYOUR_APPLICATION_ADDRESS --timeout` on a funded disposable devnet. This advances the entire chain's clock by 151 seconds.
+The devnet launcher starts a local timeout keeper. On chain anyone can submit a timeout in MetaMask, including after the review deadline. Block timestamps decide acceptance. To exercise a late input, run `node tests/frontend/devnet.mjs 0xYOUR_APPLICATION_ADDRESS --timeout` on a funded disposable devnet. This advances the entire chain's clock by 151 seconds.
 
 ## Settlement and monitoring
 
-The lobby lists active rooms in pages of 20. Practice removes the room and its input rows when credits are released. Only balances and reserved room IDs remain. The guest removes the live game after emitting the settlement notice. Its compact receipt holds the notice index, replay digest and challengers. Use **Review a settled match** with the room ID to retrieve and verify the notice through the node. Each eligible seat can challenge once. A challenge never pays twice. The original InputBox inputs and notices remain public. Practice clears seat keys on release. For chain games, the browser checks a settlement notice proof against the application at a finalized Ethereum block. It keeps keys for at least 24 more hours and checks the proof again before cleanup. If a proof or RPC is unavailable, keys remain on the device.
+The lobby lists active rooms in pages of 20. The guest removes the live game after emitting the settlement notice. Its compact receipt holds the notice index, replay digest and challengers. Use **Review a settled match** with the room ID to retrieve and verify the notice through the node. Each eligible seat can challenge once. A challenge never pays twice. The original InputBox inputs and notices remain public. Local bot games discard their in-memory keys when the tab closes or the player returns to the lobby. For wallet games, the browser checks a settlement notice proof against the application at a finalized Ethereum block. It keeps keys for at least 24 more hours and checks the proof again before cleanup. If a proof or RPC is unavailable, keys remain on the device.
 
 **Wallet activity** tracks the last 40 recorded transactions per application in this browser. An accepted input can still await finality. Keep a node with historical outputs available for replay and voucher proofs.
 
@@ -262,6 +253,8 @@ The launcher installs Chromium if needed, builds the UI in a temporary directory
 | Python integration | Real SQLite restarts after each command, interleaved rooms, player and operator withdrawals, rejected voucher rollback and ambiguous server errors. A simulated Rollups HTTP service drives the guest dispatch loop. |
 | Node | Deployment settings, reservation races and expiry, wallet receipts, node lag, Dave status, archive validation and delayed key cleanup. Wallet tests use controlled RPC responses and the UI's TypeScript modules. |
 | Playwright | Four complete matches cover both winners, a dishonest moderator and four consecutive tied ballots. A fifth match uses six independent browser contexts, replaces a disconnected leader, runs concurrent registration and voting, then challenges from all five player seats before settlement. |
+
+Run `./start test-devnet` against a running local game for six concurrent games covering all five bot modes, both cheating cases, a missed deadline, encrypted turns, chat, challenges and real receipts. Allow several minutes for Cartesi execution.
 
 For focused runs after setup, use `python3 -m unittest discover` or `node --test tests/frontend/*.test.mjs`. To run a single matrix, use `python3 -m unittest tests.backend.test_matrix.DeadlineMatrix`.
 
@@ -316,8 +309,8 @@ node tests/frontend/wallet-test.mjs --earnings --claim
 
 ```sh
 npm run build
-# With ./start running, install Chromium once and run the practice test
-(npx playwright install chromium && npm test)
+# With ./start devnet running in another terminal
+./start test-devnet
 ```
 
-The practice browser tests use a synthetic microphone. The wallet test uses a local EIP-1193 provider and does not require a wallet extension.
+The default suite uses a separate Python test server. Its browser tests use a synthetic microphone. The wallet test uses a local EIP-1193 provider and does not require a wallet extension.

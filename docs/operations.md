@@ -5,13 +5,23 @@ Start with the [deployment instructions](../README.md#deploy-to-devnet-testnet-o
 ## Separate the services
 
 - Serve only the generated site directory. The operator wallet signs the initial deployment and profit requests. Keep validator and keeper credentials separate.
-- Run one shared WebSocket relay per deployment. Use the same application address spelling as the player site. Configure a reverse proxy for WSS upgrades on the relay paths, including `/waiting`. Limit concurrent connections and messages at the proxy. Run this on the relay host after installing dependencies with Node 24.
+- Run one shared WebSocket relay per deployment with Node.js 24. Deploy the frontend and relay from the same revision. Both include the display name in the signed reservation message. The relay imports `names.ts` alongside `waiting.mjs`. Use the same application address spelling as the player site. Configure a reverse proxy for WSS upgrades on the relay paths, including `/waiting`. Limit concurrent connections and messages at the proxy. Run this on the relay host after installing dependencies with Node 24.
 
 ```sh
 CHAT_ORIGIN=https://YOUR_SITE VITE_NODE_URL=https://YOUR_NODE VITE_APP=0xAPPLICATION node infrastructure/networking/relay.mjs
 ```
 
-The relay listens on loopback port 5274 in wallet mode. Set the public WSS base in `TESTNET_CHAT_URL` or `MAINNET_CHAT_URL` for site builds. The relay verifies wallet messages. Reservations are ephemeral and public. Restarting it clears reservations. Existing on-chain rooms, balances and withdrawals survive. Only the guest accepts registrations. A reservation cannot guarantee a seat, and someone can register directly through InputBox. Six reservations can still lead to an incomplete registration if someone leaves after kickoff.
+The relay listens on loopback port 5274 in wallet mode. The UI connects to `wss://<game-host>/chat` by default. Proxy WebSocket upgrades on `/chat/*` and strip the `/chat` prefix. This maps `/chat/waiting` to `/waiting` and `/chat/<room>/<address>` to `/<room>/<address>`. Use the exact HTTPS site origin for `CHAT_ORIGIN`. For example, add this handler inside the game's Caddy site block.
+
+```caddyfile
+handle_path /chat/* {
+    reverse_proxy 127.0.0.1:5274
+}
+```
+
+If the site host only serves static assets, set `TESTNET_CHAT_URL` or `MAINNET_CHAT_URL` to a separately hosted public WSS base at build time. Players never enter a relay address. Devnet bot matches use in-memory chat and need no relay. Human rooms on all three networks require the relay for reservations.
+
+The relay verifies wallet messages. Reservations are ephemeral and public. Restarting it clears reservations. Existing on-chain rooms, balances and withdrawals survive. Only the guest accepts registrations. A reservation cannot guarantee a seat, and someone can register directly through InputBox. Six reservations can still lead to an incomplete registration if someone leaves after kickoff.
 
 - Expose only the intended read methods on the public node. The UI needs inspect, `cartesi_getApplication`, `cartesi_getInput` and `cartesi_getOutput`. Keep administration and signer RPCs private. Configure CORS for the player site and retain output history.
 - Run the keeper and monitor independently. A slow historical scan must never stall the next timeout poll. For Sepolia, export the following in each service environment. Use chain 1 only on a reviewed mainnet deployment.
