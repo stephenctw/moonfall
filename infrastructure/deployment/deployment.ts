@@ -31,7 +31,10 @@ export const token = (
       : devnet.token
 ) as Address;
 export const chatUrl = remote
-  ? env.VITE_CHAT_URL
+  ? (env.VITE_CHAT_URL || "wss://" + location.host + "/chat").replace(
+      /\/+$/,
+      "",
+    )
   : "ws://127.0.0.1:" + (Number(location.port) + 100);
 export const operator = remote ? env.VITE_OPERATOR?.toLowerCase() : undefined;
 if (app && !isAddress(app)) throw Error("Invalid application address");

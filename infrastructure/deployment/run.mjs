@@ -90,12 +90,6 @@ async function snapshot(operator) {
 async function site(plan, app, url, config) {
   if (!isAddress(app || "") || !url)
     throw Error("Usage: ./start site NETWORK APP HTTPS_NODE");
-  if (!config.chat)
-    throw Error(
-      "Set " +
-        name.toUpperCase() +
-        "_CHAT_URL to the public WSS waiting room relay",
-    );
   const chain = chainFor(plan);
   const endpoint = config.rpc || chain.rpcUrls.default.http[0];
   for (const [raw, protocol] of [
@@ -110,7 +104,7 @@ async function site(plan, app, url, config) {
       u.username ||
       u.password ||
       u.hash ||
-      (raw === url && u.search)
+      ((raw === url || raw === config.chat) && u.search)
     )
       throw Error(
         "Use public HTTPS endpoints and optional WSS chat without credentials",
