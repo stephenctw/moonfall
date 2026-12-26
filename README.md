@@ -2,11 +2,29 @@
 
 **Build a decentralized game with Python and React.** Fork Moonfall, change a rule in Python, and try it in the browser. Local practice needs no wallet, Solidity, or knowledge of Cartesi dispute resolution.
 
-Moonfall is a six-seat Werewolf game with one wolf, four villagers and a human moderator. The same Python rules run in practice and inside the Cartesi Machine. On a local chain you can also try MetaMask, test token deposits and withdrawals, and independent verification. [Public deployments](#deploy-to-devnet-testnet-or-mainnet) are experimental.
+Moonfall is a six-seat Werewolf game with one wolf, four villagers and a moderator. The same Python rules run in practice and inside the Cartesi Machine. On a local chain you can also try MetaMask, test token deposits and withdrawals, and independent verification. [Public deployments](#deploy-to-devnet-testnet-or-mainnet) are experimental.
 
 [Developer quickstart](docs/customizing.md) · [Interactive rules](docs/game-flow.html) · [Printable guide](docs/game-flow.pdf) · [Game map](docs/game-map.png) · [Operations and recovery](docs/operations.md)
 
+## Try a free match
+
+Run `./start` and choose **Play solo** for one human and five bots, **Pass and play** for two people sharing a device and four bots, or **Watch a match** for six bots. Human players take the first available non-moderator seats after the random draw. The computer handles setup, reveals and the final audit. Solo play shows your role automatically. In pass and play, hand over the device before tapping **Show my role**. At night sleep or hunt. During the day cast a public vote. Bots pick randomly from legal targets, avoiding themselves when possible.
+
+**Catch a cheating moderator** offers two cases. **Announce the wolf** produces an immediate apparent village win. **Announce the wrong villager** substitutes a different villager on the first night. Play continues through the public vote, and any later hunt follows the wolf’s order. Both cases expose the false announcement at audit. Use **Jump to discrepancy** to compare the announcement with the verified order. **Challenge result** submits a player challenge and rechecks the verdict and payouts. Live validator disputes use a separate PRT process.
+
+Every bot match uses simulated 2,500 CTSI deposits. There are no wallet requests, gas fees, token transfers or withdrawals. Time advances one second per input and pauses while you decide. The demo keeps keys in memory and clears the match when you leave. All seats share a device, so use this mode for practice only. Wallet-connected rooms have no built-in bots.
+
+Open **Developer console** below the replay to inspect commands, state, responses and challenges. The display hides one-game private keys. In manual rooms it shows the recorded gameplay history and current result.
+
+### Standalone browser demo
+
+Run `./start demo` with Node.js 24, npm, Python 3.11+ and curl. Open the URL printed by the launcher. It uses [port 5176](http://127.0.0.1:5176/) by default and selects a free port if needed. The build caches a checksum-verified Pyodide runtime. The first match loads about 14 MB of engine files before compression. A browser worker runs the Python registry locally. No practice server, chat relay, wallet or RPC service is needed.
+
+For static HTTPS hosting use `./start build-demo` and publish only `.moonfall/demo/`. The optional **Publish free practice** workflow runs manually on main after GitHub Pages is configured for GitHub Actions. It tests the static site before deployment. Keep the regular practice server on loopback.
+
 ## Start a practice game
+
+For manual play with six seats, use the room controls below the free demo choices.
 
 With Python 3.11+, Node.js 24 and npm installed, run
 

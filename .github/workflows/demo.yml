@@ -1,0 +1,46 @@
+name: Publish free practice
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: moonfall-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: ./start build-demo
+      - run: node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - name: Verify the static site
+        run: |
+          python3 -m http.server 5176 --bind 127.0.0.1 --directory .moonfall/demo &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node tests/frontend/demo.mjs http://127.0.0.1:5176/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .moonfall/demo
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

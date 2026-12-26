@@ -55,6 +55,14 @@ if [[ ${1:-} == sepolia-build ]]; then
    set -- deploy testnet "${2:?Supply the public operator address}" --build-only
 fi
 case "${1:-local}" in
+ demo|build-demo)
+   unset VITE_APP VITE_CHAIN_ID VITE_RPC_URL VITE_NODE_URL VITE_CHAT_URL VITE_OPERATOR
+   tsc --noEmit
+   vite build application/frontend --mode showcase --base ./ --outDir "$PWD/.moonfall/demo" --emptyOutDir
+   python3 infrastructure/demo/build.py
+   if [[ $1 == demo ]]; then
+     exec python3 infrastructure/demo/serve.py
+   fi ;;
  test-node-recovery)
    exec node tests/frontend/restart.mjs "${2:?Supply the dispute application}" "${3:?Supply the settled dispute room}" ;;
  test-recovery)

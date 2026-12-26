@@ -50,3 +50,9 @@ The selected target stays in the browser until the player presses **Cast public 
 ## Trying your changes on a chain
 
 Follow [Local Cartesi and MetaMask](../README.md#local-cartesi-and-metamask) when you want wallet and token behavior. Python changes and changes to the shared session policy require a fresh machine build. A running deployment keeps its original image. Preserve the old snapshot and serve the matching UI for any active games. See [operations and recovery](operations.md) before deploying publicly.
+
+## Follow one move through the demo
+
+Choose **Announce the wrong villager** under **Catch a cheating moderator** in local practice. Open **Developer console** and find the first `kill` command in **Inputs**. The actor is the moderator and the value is the announced victim. In **Outputs**, find the response to `audit` and compare the violation's expected and actual addresses. **Disputes** shows the verification result and any player challenges. Use the replay slider to inspect the move that caused the discrepancy.
+
+The browser controller in [bots.ts](../application/frontend/bots.ts) chooses actions. [simulate](../infrastructure/demo/__init__.py) feeds them through the same Python registry as manual play, in an isolated match. Run `python3 -m unittest tests.backend.test_demo` to verify isolation and replay. With `./start demo` running and Playwright Chromium installed, run `node tests/frontend/demo.mjs http://127.0.0.1:5176/` to exercise the static build. Substitute the printed URL if the launcher chose a different port.
