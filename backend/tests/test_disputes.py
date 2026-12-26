@@ -18,7 +18,8 @@ class ModerationTest(MatchCase):
             (mod, reason), [(v["actor"], v["reason"]) for v in report["violations"]]
         )
         self.assertEqual(
-            report["payouts"], {mod: 0, **{p: 5000 for p in self.game.seats}}
+            report["payouts"],
+            {mod: 0, "deployer": 600, **{p: 2880 for p in self.game.seats}},
         )
         self.send(a, "challenge")
         self.assertEqual(self.game.challenges, [a])
@@ -103,8 +104,8 @@ class ModerationTest(MatchCase):
                 self.vote(wolf)
                 result = self.audit()
                 self.assertEqual(result["status"], "invalid")
-                self.assertEqual(result["payouts"][mod], 12500)
-                self.assertNotIn("deployer", result["payouts"])
+                self.assertEqual(result["payouts"][mod], 2880)
+                self.assertEqual(result["payouts"]["deployer"], 600)
                 (violation,) = result["violations"]
                 self.assertEqual(violation["actor"], actor)
                 self.send(actor, "challenge")

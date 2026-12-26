@@ -60,7 +60,18 @@ def drawn_wolf(game, secret):
     return game.seats[int.from_bytes(digest, "big") % len(game.seats)]
 
 
-def ballot(room, turn, actor, target, salt):
-    binary(salt, 32)
-    data = f"moonfall-ballot-v1:{room}:{turn}:{actor}:{target}:{salt}"
-    return hashlib.sha256(data.encode()).hexdigest()
+def draw_commitment(room, actor, seed):
+    binary(seed, 32)
+    return hashlib.sha256(
+        f"moonfall-commit-v1:{room}:{actor}:{seed}".encode()
+    ).hexdigest()
+
+
+def drawn_moderator(room, keys, seeds):
+    # Registration order is canonical even when openings arrive in a different order.
+    require(len(keys) == 6 and keys.keys() == seeds.keys())
+    fields = ["moonfall-moderator-v1", room]
+    for actor, key in keys.items():
+        fields.extend([actor, key, seeds[actor]])
+    digest = hashlib.sha256(":".join(fields).encode()).digest()
+    return list(keys)[int.from_bytes(digest, "big") % 6]

@@ -1,0 +1,16 @@
+{
+  "inputBox": "0xebe915623f5887426c23c89fbd1de5c497e0e08e",
+  "portal": "0x42a32b3bb9d7bb2c804d5a4341a202cf7d385f35",
+  "testnet": {
+    "chain": 11155111,
+    "token": "0xdfc2e94264261a1f9d2a754cf20055bc6287ae5b",
+    "factory": "0x9c21b3c8ee763c81617b599aefce7d24366499ec",
+    "stagingBlocks": 30
+  },
+  "mainnet": {
+    "chain": 1,
+    "token": "0x491604c0fdf08347dd1fa4ee062a822a5dd06b5d",
+    "factory": "0x24829b8b86588468146e7c5100968a316441f262",
+    "stagingBlocks": 7200
+  }
+}

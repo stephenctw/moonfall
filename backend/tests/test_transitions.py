@@ -24,7 +24,7 @@ class BallotTest(MatchCase):
                     self.send(player, "vote", target)
                 most = max(map(ballot.count, candidates))
                 leaders = [p for p in candidates if ballot.count(p) == most]
-                self.assertEqual(self.game.turn, turn + 2)
+                self.assertEqual(self.game.turn, turn + 1)
                 self.assertEqual(self.game.votes, {})
                 self.assertEqual(self.game.candidates, leaders)
                 if len(leaders) > 1:
@@ -65,7 +65,7 @@ class BallotTest(MatchCase):
                 self.send(p, "vote", p)
         self.assertEqual(
             self.game.result["payouts"],
-            {mod: 12500, **{p: 2500 for p in self.game.seats}},
+            {"deployer": 600, **dict.fromkeys(self.players, 2400)},
         )
         self.reject(c, "vote", d)
         self.reject(mod, "audit", self.key(mod))
@@ -96,11 +96,14 @@ class DeadlineTest(MatchCase):
                 self.assertEqual(result["pending"], pending)
                 self.assertEqual(
                     result["penalties"],
-                    {p: 625 for p in pending} if len(pending) < 5 else {},
+                    {p: 2500 for p in pending},
                 )
-                self.assertEqual(sum(result["payouts"].values()), 25000)
-                self.assertEqual(result["payouts"][mod], 12500)
-                self.assertNotIn("deployer", result["payouts"])
+                self.assertEqual(sum(result["payouts"].values()), 15000)
+                self.assertEqual(
+                    result["payouts"][mod],
+                    14400 // (6 - len(pending)),
+                )
+                self.assertEqual(result["payouts"]["deployer"], 600)
                 self.send(wolf, "challenge", now=161)
 
     def test_grace_window_and_exact_cutoff(self):
@@ -128,7 +131,7 @@ class DeadlineTest(MatchCase):
                 self.assertEqual(self.game.result["penalties"], {})
                 self.assertEqual(
                     sum(self.game.result["payouts"].values()),
-                    12500 + (count - 1) * 2500,
+                    2500 + (count - 1) * 2500,
                 )
                 self.send(mod, "challenge", now=1811)
 
@@ -143,6 +146,7 @@ class GuardTest(MatchCase):
             self.reject(a, "join", key)
         for p in [a, b, c, d]:
             self.send(p, "join", self.public_key(p))
+        self.draw()
         self.assertEqual(self.game.phase, "deal")
         self.reject(outsider, "join", self.public_key(a))
 
@@ -234,6 +238,7 @@ class GuardTest(MatchCase):
     def test_insufficient_bond_cannot_overdraw_or_lock_free_play(self):
         self.state = Registry()
         self.stake = 20000
+        self.state.balances[mod] = self.stake
         self.register("all-in", count=1)
         self.assertEqual(self.state.balances[mod], 0)
         self.room = "another"
@@ -250,7 +255,7 @@ class GuardTest(MatchCase):
     def test_full_room_locks_exactly_one_deposit_per_seat(self):
         self.assertEqual(
             self.state.balances,
-            {mod: INITIAL - 12500, **{p: INITIAL - 2500 for p in self.game.seats}},
+            {mod: INITIAL - 2500, **{p: INITIAL - 2500 for p in self.game.seats}},
         )
         self.night(a)
         self.vote(b)
@@ -258,12 +263,12 @@ class GuardTest(MatchCase):
         self.assertEqual(
             self.audit()["payouts"],
             {
-                mod: 12800,
-                wolf: 4600,
-                a: 1875,
-                b: 1875,
-                c: 1875,
-                d: 1875,
-                "deployer": 100,
+                mod: 2800,
+                wolf: 4400,
+                a: 1800,
+                b: 1800,
+                c: 1800,
+                d: 1800,
+                "deployer": 600,
             },
         )

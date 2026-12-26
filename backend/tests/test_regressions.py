@@ -1,4 +1,4 @@
-"""Safety checks for interrupted matches, ballot privacy and actual token accounting."""
+"""Safety checks for interrupted matches, public ballots and actual token accounting."""
 
 import random
 import tempfile
@@ -7,7 +7,6 @@ from copy import deepcopy
 from pathlib import Path
 
 from backend.assets import UNIT, config
-from backend.crypto import ballot
 from backend.local import PracticeRegistry
 from backend.registry import Registry
 from backend.rollups import process
@@ -33,8 +32,8 @@ class EvidenceTests(MatchCase):
         for player in (wolf, b, c, d):
             self.send(player, "confirm")
         result = self.interrupt()
-        self.assertEqual(result["penalties"], {mod: 12500})
-        self.assertEqual(result["payouts"][a], 5000)
+        self.assertEqual(result["penalties"], {mod: 2500})
+        self.assertEqual(result["payouts"][a], 2880)
 
     def test_well_formed_but_rigged_draw(self):
         self.start("rigged", "VWVVV")
@@ -47,7 +46,7 @@ class EvidenceTests(MatchCase):
         self.send(wolf, "vote", c)
         result = self.interrupt()
         self.assertEqual(result["violations"][0]["reason"], "Wrong victim")
-        self.assertEqual(result["penalties"], {mod: 12500})
+        self.assertEqual(result["penalties"], {mod: 2500})
 
     def test_bad_order_forfeits_stake(self):
         self.orders(a, {b: "1"})
@@ -56,13 +55,13 @@ class EvidenceTests(MatchCase):
         self.vote(wolf)
         result = self.audit()
         self.assertEqual(result["payouts"][b], 0)
-        self.assertEqual(result["payouts"][mod], 12500)
+        self.assertEqual(result["payouts"][mod], 2880)
 
     def test_multiple_bad_orders_no_double_slash(self):
         self.orders(a, {b: "1", c: "2"})
         result = self.interrupt()
         self.assertEqual(result["penalties"], {b: 2500, c: 2500})
-        self.assertEqual(sum(result["payouts"].values()), 25000)
+        self.assertEqual(sum(result["payouts"].values()), 15000)
 
     def test_missing_interrupted_audit_slashes_bond(self):
         self.submit(a, "timeout", now=self.game.deadline)
@@ -70,32 +69,38 @@ class EvidenceTests(MatchCase):
         self.assertEqual(self.game.result["payouts"][mod], 0)
         self.send(c, "challenge", now=self.game.result["time"])
 
-    def test_hidden_until_commitments_complete(self):
+    def test_public_vote_is_immediate_and_final(self):
         self.night(a)
         turn = self.game.turn
-        salt = "01" * 32
-        targets = dict.fromkeys(self.game.alive, wolf)
-        for actor, target in targets.items():
-            self.reject(actor, "vote", {"target": target, "salt": salt})
-            self.send(actor, "commit", ballot(self.room, turn, actor, target, salt))
-            self.assertFalse(self.game.votes)
-        self.assertEqual(self.game.phase, "open")
-        self.reject(b, "vote", {"target": c, "salt": salt})
-        self.reject(b, "vote", {"target": wolf, "salt": "02" * 32})
-        self.send(b, "vote", {"target": wolf, "salt": salt})
-        self.reject(b, "vote", {"target": wolf, "salt": salt})
-        self.assertNotIn(b, self.game.pending)
-
-    def test_withheld_opening(self):
-        self.night(a)
-        for actor in self.game.alive:
-            self.submit(
-                actor,
-                "commit",
-                ballot(self.room, self.game.turn, actor, wolf, "01" * 32),
-            )
+        deadline = self.game.deadline
+        self.reject(mod, "vote", wolf)
+        self.reject(a, "vote", wolf)
+        self.reject(b, "vote", a)
+        self.reject(b, "commit", "01" * 32)
+        self.reject(b, "vote", {"target": wolf, "salt": "01" * 32})
+        self.send(b, "vote", wolf)
+        view = self.state.inspect(self.room)
+        self.assertEqual(view["votes"], {b: wolf})
+        self.assertEqual(view["history"][-1]["value"], wolf)
+        self.assertEqual(view["history"][-1]["actor"], b)
+        self.assertNotIn(b, view["pending"])
+        self.assertEqual((view["turn"], view["deadline"]), (turn, deadline))
+        self.reject(b, "vote", c)
+        self.reject(b, "vote", wolf)
         for actor in [wolf, c, d]:
-            self.submit(actor, "vote", {"target": wolf, "salt": "01" * 32})
+            self.send(actor, "vote", wolf)
+        self.assertEqual(self.game.phase, "reveal")
+        self.assertEqual(self.game.victim, wolf)
+        self.assertEqual(self.game.turn, turn + 1)
+        self.assertEqual(
+            len([e for e in self.game.history if e["action"] == "vote"]), 4
+        )
+
+    def test_missing_public_vote(self):
+        self.night(a)
+        for actor in [wolf, c, d]:
+            self.send(actor, "vote", wolf)
+        self.reject(b, "vote", wolf, now=self.game.deadline)
         self.assertEqual(self.interrupt()["penalties"], {b: 2500})
 
     def test_restart_replays_settlement_and_rejections(self):
@@ -107,9 +112,15 @@ class EvidenceTests(MatchCase):
             self.vote(wolf)
             self.audit()
             self.send(a, "challenge")
-            self.send(c, "settle")
+            settle = self.command("settle")
+            self.state.advance(c, settle, 10)
             with self.assertRaises(ValueError):
-                self.send(c, "settle")
+                self.state.advance(c, settle, 10)
+            self.assertNotIn(self.room, self.state.games)
+            self.assertEqual(self.state.inspect()["games"], [])
+            self.assertEqual(
+                self.state.db.execute("SELECT count(*) FROM inputs").fetchone()[0], 0
+            )
             self.state.db.close()
             restored = PracticeRegistry(path)
             self.assertEqual(restored.inspect(self.room), self.state.inspect(self.room))
@@ -227,21 +238,21 @@ class ProfitTests(MatchCase):
         self.vote(wolf)
         self.audit()
 
-    def test_no_fees_on_misconduct(self):
+    def test_only_fixed_host_fee_on_misconduct(self):
         self.night(a, b)
         self.vote(wolf)
         self.audit()
-        self.assertEqual(self.state.assets.profit, 0)
+        self.assertEqual(self.state.assets.profit, 600 * UNIT)
         with self.assertRaises(ValueError):
-            self.request_profit(self.owner, 1)
+            self.request_profit(self.owner, 600 * UNIT + 1)
 
     def test_charge_exactly_once_and_only_pay_pinned_wallet(self):
         self.finish()
         before = deepcopy(self.state.balances)
         self.send(a, "challenge")
         self.send(wolf, "challenge")
-        self.assertEqual(self.state.assets.profit, 100 * UNIT)
-        self.assertEqual(sum(before.values()) + 100, 75000)
+        self.assertEqual(self.state.assets.profit, 600 * UNIT)
+        self.assertEqual(sum(before.values()) + 600, 75000)
         for actor in self.players + ["0x" + "cc" * 20]:
             with self.assertRaises(ValueError):
                 self.request_profit(actor, 1)
@@ -256,12 +267,12 @@ class ProfitTests(MatchCase):
         kind, voucher = self.request_profit(self.owner, 40 * UNIT)
         self.assertEqual(kind, "voucher")
         self.assertEqual(voucher["payload"][34:74], self.owner[2:])
-        self.assertEqual(self.state.assets.profit, 60 * UNIT)
+        self.assertEqual(self.state.assets.profit, 560 * UNIT)
         with self.assertRaises(ValueError):
             self.request_profit(self.owner, 40 * UNIT)
         with self.assertRaises(ValueError):
-            self.request_profit(self.owner, 61 * UNIT, 1)
-        self.request_profit(self.owner, 60 * UNIT, 1)
+            self.request_profit(self.owner, 561 * UNIT, 1)
+        self.request_profit(self.owner, 560 * UNIT, 1)
         self.assertEqual(self.state.assets.profit, 0)
         self.assertEqual(self.state.balances, before)
 
@@ -281,7 +292,7 @@ class ProfitTests(MatchCase):
             },
             52,
         )
-        self.assertEqual(self.state.assets.profit, 100 * UNIT)
+        self.assertEqual(self.state.assets.profit, 600 * UNIT)
         with self.assertRaises(ValueError):
             self.state.assets.withdraw(
                 self.state.balances,
@@ -291,12 +302,12 @@ class ProfitTests(MatchCase):
             )
         self.request_profit(self.owner, UNIT, 1)
         self.state.assets.rollback(self.state.balances, self.owner)
-        self.assertEqual(self.state.assets.profit, 100 * UNIT)
+        self.assertEqual(self.state.assets.profit, 600 * UNIT)
         self.assertEqual(self.state.balances[self.owner], 0)
 
 
 class CapacityTests(unittest.TestCase):
-    def test_thousand_archives_and_one_hundred_active_rooms(self):
+    def test_thousand_settlements_and_one_hundred_active_rooms(self):
         actor = "0x" + "ab" * 20
         fixture = MatchCase()
         fixture.setUp()
@@ -310,14 +321,18 @@ class CapacityTests(unittest.TestCase):
                 "game": room,
                 "turn": 1,
                 "stake": 0,
-                "value": key,
+                "value": {"key": key, "commit": "01" * 32},
             }
             state.advance(actor, cmd, 0, index=i)
         for i in range(1000):
             room = f"parallel-{i}"
             cmd = {"version": 1, "action": "timeout", "game": room, "turn": 1}
             state.advance(actor, cmd, 1800, index=1100 + i)
+            state.release(room)
         games = state.inspect()["games"]
-        self.assertEqual(sum(r["phase"] == "closed" for r in games), 1000)
+        self.assertEqual(len(games), 100)
+        self.assertEqual(len(state.settled), 1000)
+        self.assertEqual(len(state.inspect("?{}")["games"]), 20)
+        self.assertFalse(any(state.settled.values()))
         self.assertEqual(sum(r["phase"] == "lobby" for r in games), 100)
         self.assertFalse(state.balances)

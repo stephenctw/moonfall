@@ -8,7 +8,9 @@ from .game import Game, Phase
 
 def replay_start(game):
     require(game.history, "Missing game history")
-    replay = Game(game.id, game.moderator, game.stake, game.fee)
+    replay = Game(
+        game.id, "" if game.draw_commits else game.moderator, game.stake, game.fee
+    )
     replay.transition(Phase.LOBBY, game.history[0]["time"])
     return replay
 
@@ -116,10 +118,12 @@ def verify(game, secret):
         ):
             violations = violations[:1]
         offenders = {v["actor"] for v in violations}
+        # A dishonest deal or victim announcement invalidates later duties.
+        # An independently missed simultaneous move still counts.
+        if mod not in offenders and report.get("missing") == Phase.NIGHT:
+            offenders.update(report["penalties"])
         report["penalties"] = {
-            actor: game.stake * (5 if actor == mod else 1)
-            for actor in game.keys
-            if actor in offenders
+            actor: game.locked(actor) for actor in game.keys if actor in offenders
         }
     return {
         **report,
@@ -144,5 +148,10 @@ def verify_timeout(game):
         and last["turn"] == replay.turn
         and last["time"] == game.result["time"]
         and not replay.result
+    )
+    require(
+        replay.moderator == game.moderator
+        and replay.keys == game.keys
+        and replay.seeds == game.seeds
     )
     return replay.timeout(last["time"])

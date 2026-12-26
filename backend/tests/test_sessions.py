@@ -11,6 +11,7 @@ class SessionTest(MatchCase):
         self.state.advance(wolf, dict(cmd, session=signer), 10)
         for player in self.players[2:]:
             self.send(player, "join", self.public_key(player))
+        self.draw()
         self.send(mod, "deal", self.roles())
 
     def test_only_registered_room_and_seat(self):

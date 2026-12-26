@@ -13,14 +13,14 @@ class GameTest(MatchCase):
         turn = self.game.turn
         for player, target in zip(self.game.alive, [wolf, b, wolf, b]):
             self.send(player, "vote", target)
-        self.assertEqual(self.game.turn, turn + 2)
+        self.assertEqual(self.game.turn, turn + 1)
         self.assertEqual(self.game.candidates, [wolf, b])
         with self.assertRaises(ValueError):
             self.send(c, "vote", d)
         self.vote(wolf)
         self.assertEqual(self.audit()["winner"], "village")
-        self.assertEqual(self.game.result["payouts"][a], 3025)
-        self.assertEqual(self.game.result["payouts"]["deployer"], 100)
+        self.assertEqual(self.game.result["payouts"][a], 2900)
+        self.assertEqual(self.game.result["payouts"]["deployer"], 600)
 
     def test_moderator_and_parallel_games(self):
         self.night(a, b)
@@ -28,14 +28,14 @@ class GameTest(MatchCase):
         result = self.audit()
         self.assertEqual(result["violations"][0]["expected"], a)
         self.assertEqual(result["payouts"][mod], 0)
-        self.assertNotIn("deployer", result["payouts"])
+        self.assertEqual(result["payouts"]["deployer"], 600)
         self.send(b, "challenge")
         frozen = deepcopy(self.game)
         self.start("second")
         self.night(a)
         self.vote(b)
         self.night(c)
-        self.assertEqual(self.audit()["payouts"][wolf], 4600)
+        self.assertEqual(self.audit()["payouts"][wolf], 4400)
         self.start("third")
         self.assertEqual(frozen, self.state.games["first"])
         self.assertEqual(self.state.balances[a], 92500)
@@ -52,7 +52,7 @@ class GameTest(MatchCase):
         self.assertEqual(snapshot, self.game)
         self.send(a, "timeout", now=self.game.deadline)
         self.assertEqual(self.game.result["status"], "incomplete")
-        self.assertEqual(self.game.result["payouts"][a], 2500)
+        self.assertEqual(self.game.result["payouts"][a], 0)
 
     def test_replay_detects_changed_votes(self):
         self.night(a)
@@ -105,10 +105,10 @@ class GameTest(MatchCase):
             self.send(d, "move", self.box(d, "move:1", "-"), now=deadline)
         self.send(mod, "timeout", now=deadline)
         result = self.game.result
-        self.assertEqual(result["penalties"], {wolf: 625, d: 625})
-        self.assertEqual(result["payouts"][a], 2917)
-        self.assertEqual(result["payouts"][mod], 12500)
-        self.assertEqual(sum(result["payouts"].values()), 25000)
+        self.assertEqual(result["penalties"], {wolf: 2500, d: 2500})
+        self.assertEqual(result["payouts"][a], 3600)
+        self.assertEqual(result["payouts"][mod], 3600)
+        self.assertEqual(sum(result["payouts"].values()), 15000)
         self.send(d, "challenge", now=deadline + 1)
         with self.assertRaises(ValueError):
             self.send(a, "timeout", now=deadline + 1)
@@ -116,7 +116,7 @@ class GameTest(MatchCase):
         with self.assertRaises(ValueError):
             self.send(a, "challenge", now=deadline + 2)
 
-    def test_round_cap_does_not_punish_short_turn(self):
+    def test_round_limit_applies_to_all_missing_seats(self):
         deadline = self.game.round_deadline
         for p in self.game.alive:
             self.send(
@@ -128,7 +128,9 @@ class GameTest(MatchCase):
         self.assertEqual(self.game.deadline, deadline)
         self.send(c, "timeout", now=deadline)
         self.assertEqual(self.game.result["timeout"], "round")
-        self.assertFalse(self.game.result["penalties"])
+        self.assertEqual(
+            self.game.result["penalties"], dict.fromkeys(self.game.alive, 2500)
+        )
         self.send(b, "challenge", now=deadline + 1)
 
     def test_revote_keeps_round_clock_and_ignores_dead_seats(self):
@@ -141,7 +143,7 @@ class GameTest(MatchCase):
         self.send(b, "vote", wolf, now=301)
         self.send(a, "timeout", now=330)
         self.assertEqual(self.game.result["pending"], [wolf, c, d])
-        self.assertEqual(self.game.result["penalties"], {wolf: 625, c: 625, d: 625})
+        self.assertEqual(self.game.result["penalties"], {wolf: 2500, c: 2500, d: 2500})
 
     def test_missing_final_audit(self):
         self.night(a)
@@ -149,8 +151,8 @@ class GameTest(MatchCase):
         self.assertEqual(self.game.pending, [mod])
         self.send(c, "timeout", now=self.game.deadline)
         self.assertEqual(self.game.result["payouts"][mod], 0)
-        self.assertEqual(self.game.result["penalties"], {mod: 12500})
-        self.assertNotIn("deployer", self.game.result["payouts"])
+        self.assertEqual(self.game.result["penalties"], {mod: 2500})
+        self.assertEqual(self.game.result["payouts"]["deployer"], 600)
         self.send(a, "challenge", now=350)
 
     def test_reveal_timeout_only_targets_victim(self):
@@ -182,7 +184,7 @@ class GameTest(MatchCase):
         ):
             local.PracticeServer.service_actions(None)
             local.PracticeServer.service_actions(None)
-        self.assertEqual(self.game.result["payouts"], {mod: 12500})
+        self.assertEqual(self.game.result["payouts"], {mod: 2500})
         self.assertFalse(self.game.result["penalties"])
 
     def test_moderator_misses_resolution(self):
@@ -190,7 +192,7 @@ class GameTest(MatchCase):
             self.send(p, "move", self.box(p, "move:1", "1" if p == wolf else "-"))
         self.assertEqual(self.game.pending, [mod])
         self.send(b, "timeout", now=self.game.deadline)
-        self.assertEqual(self.game.result["payouts"][mod], 10000)
+        self.assertEqual(self.game.result["payouts"][mod], 0)
         self.send(mod, "challenge", now=165)
 
     def test_confirm_and_deal_timeouts(self):
@@ -210,7 +212,7 @@ class GameTest(MatchCase):
             self.send(a, "timeout", now=self.game.deadline)
             self.assertEqual(
                 self.game.result["penalties"],
-                {mod: 2500} if phase == "deal" else {d: 625},
+                {mod: 2500} if phase == "deal" else {d: 2500},
             )
 
     def test_next_round_gets_fresh_deadline(self):
@@ -221,4 +223,6 @@ class GameTest(MatchCase):
         self.assertEqual(self.game.round_deadline, 700)
         self.assertEqual(self.game.pending, [wolf, c, d])
         self.send(d, "timeout", now=self.game.deadline)
-        self.assertEqual(self.game.result["penalties"], {})
+        self.assertEqual(
+            self.game.result["penalties"], dict.fromkeys(self.game.alive, 2500)
+        )

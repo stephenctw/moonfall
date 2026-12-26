@@ -2,6 +2,7 @@
 
 import json
 import os
+from dataclasses import asdict
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -13,9 +14,10 @@ from .registry import Registry
 def process(registry, request):
     data = request["data"]
     encoded = data["payload"]
-    require(encoded.startswith("0x") and len(encoded) <= 8194)
+    require(encoded.startswith("0x") and len(encoded) <= 2 + 2 * 65536)
     raw = bytes.fromhex(encoded[2:])
     if request["request_type"] == "inspect_state":
+        require(len(raw) <= 4096)
         return "report", registry.inspect(raw.decode())
     require(request["request_type"] == "advance_state")
     meta = data["metadata"]
@@ -25,10 +27,17 @@ def process(registry, request):
         settings = registry.assets.settings
         require(int(meta["chain_id"]) == settings["chain"])
         if sender == settings["portal"]:
+            require(len(raw) <= 4096)
             return "notice", registry.assets.deposit(
                 registry.balances, sender, raw, index
             )
     cmd = json.loads(raw)
+    if len(raw) > 4096:
+        require(
+            isinstance(cmd, dict)
+            and cmd.get("action") == "challenge"
+            and cmd.get("game") in registry.settled
+        )
     if (
         registry.assets
         and isinstance(cmd, dict)
@@ -89,13 +98,23 @@ def main():
                 continue
             records[-1]["output"] = response["index"]
             continue
-        post(
-            endpoint,
-            {
-                "payload": "0x"
-                + json.dumps(output, separators=(",", ":")).encode().hex()
-            },
-        )
+        emit(state, endpoint, output)
+
+
+def emit(state, endpoint, output):
+    room = output.get("game") if endpoint == "notice" else None
+    game = state.games.get(room)
+    archive = game and game.result.get("credited")
+    if archive:
+        # The node retains the replay outside the live machine. Preserve the
+        # registration order, including in the bytes authenticated on challenge.
+        output["replay"] = json.dumps(asdict(game), separators=(",", ":"))
+    response = post(
+        endpoint,
+        {"payload": "0x" + json.dumps(output, separators=(",", ":")).encode().hex()},
+    )
+    if archive:
+        state.release(room, json.loads(response)["index"], output["replay"])
 
 
 if __name__ == "__main__":

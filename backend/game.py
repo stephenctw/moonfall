@@ -3,17 +3,25 @@
 from dataclasses import dataclass, field
 from enum import StrEnum, auto
 
-from .crypto import ballot, binary, decrypt, private, public, require
+from .crypto import (
+    binary,
+    decrypt,
+    draw_commitment,
+    drawn_moderator,
+    private,
+    public,
+    require,
+)
 
 
 class Phase(StrEnum):
     LOBBY = auto()
+    DRAW = auto()
     DEAL = auto()
     CONFIRM = auto()
     NIGHT = auto()
     RESOLVE = auto()
     VOTE = auto()
-    OPEN = auto()
     REVEAL = auto()
     AUDIT = auto()
     CLOSED = auto()
@@ -25,12 +33,12 @@ ROUND_SECONDS = 600
 GRACE = 30
 ACTION_SECONDS = {
     Phase.LOBBY: 1800,
+    Phase.DRAW: 120,
     Phase.DEAL: 120,
     Phase.CONFIRM: 120,
     Phase.NIGHT: 120,
     Phase.RESOLVE: 120,
     Phase.VOTE: 180,
-    Phase.OPEN: 60,
     Phase.REVEAL: 120,
     Phase.AUDIT: 300,
 }
@@ -42,6 +50,8 @@ class Game:
     moderator: str
     stake: int
     fee: int = 0
+    draw_commits: dict = field(default_factory=dict)
+    seeds: dict = field(default_factory=dict)
     revotes: int = 0
     keys: dict = field(default_factory=dict)
     alive: list = field(default_factory=list)
@@ -55,7 +65,6 @@ class Game:
     roles: dict = field(default_factory=dict)
     confirmed: list = field(default_factory=list)
     moves: dict = field(default_factory=dict)
-    commitments: dict = field(default_factory=dict)
     interruption: dict = field(default_factory=dict)
     votes: dict = field(default_factory=dict)
     candidates: list = field(default_factory=list)
@@ -69,7 +78,14 @@ class Game:
 
     @property
     def seats(self):
-        return list(self.keys)[1:]
+        return [p for p in self.keys if p != self.moderator]
+
+    def locked(self, actor):
+        if actor not in self.keys:
+            return 0
+        return self.stake * (
+            5 if actor == self.moderator and not self.draw_commits else 1
+        )
 
     def transition(self, phase, now):
         self.phase = phase
@@ -96,38 +112,20 @@ class Game:
                 return [self.moderator]
             case Phase.REVEAL:
                 return [self.victim]
+            case Phase.DRAW:
+                submitted = self.seeds
             case Phase.CONFIRM:
                 submitted = self.confirmed
             case Phase.NIGHT:
                 submitted = self.moves
             case Phase.VOTE:
-                submitted = self.commitments
-            case Phase.OPEN:
                 submitted = self.votes
             case _:
                 return []
         return [actor for actor in self.alive if actor not in submitted]
 
-    def penalties(self, *, preview=False):
-        pending = self.pending
-        # An entirely silent simultaneous turn may reflect a shared outage.
-        simultaneous = self.phase in (
-            Phase.CONFIRM,
-            Phase.NIGHT,
-            Phase.VOTE,
-            Phase.OPEN,
-        )
-        if not preview and simultaneous and pending == self.alive:
-            return {}
-        if self.capped or not pending:
-            return {}
-        if self.phase == Phase.AUDIT:
-            amount = 5 * self.stake
-        elif self.phase in (Phase.DEAL, Phase.RESOLVE, Phase.REVEAL, Phase.OPEN):
-            amount = self.stake
-        else:
-            amount = self.stake // 4
-        return {p: amount for p in pending if amount}
+    def penalties(self):
+        return {p: self.locked(p) for p in self.pending if self.locked(p)}
 
     def timeout(self, now):
         require(
@@ -147,7 +145,7 @@ class Game:
         report = self.timeout(now)
         if self.roles and self.phase != Phase.AUDIT:
             self.interruption = report
-            self.transition(Phase.AUDIT, now)
+            self.transition(Phase.AUDIT, self.deadline)
         else:
             self.result = report
 
@@ -162,6 +160,12 @@ class Game:
         mod = actor == self.moderator
         match self.phase, action:
             case Phase.LOBBY, "join":
+                # Only pre-upgrade practice journals have a moderator in the lobby.
+                if not self.moderator:
+                    require(isinstance(value, dict) and set(value) == {"key", "commit"})
+                    binary(value["commit"], 32)
+                    self.draw_commits[actor] = value["commit"]
+                    value = value["key"]
                 require(
                     actor not in self.keys and value not in self.keys.values(),
                     "Duplicate seat",
@@ -170,7 +174,18 @@ class Game:
                 self.keys[actor] = value
                 if not mod:
                     self.alive.append(actor)
-                if len(self.alive) == 5:
+                if len(self.keys) == 6:
+                    self.transition(Phase.DEAL if self.moderator else Phase.DRAW, now)
+            case Phase.DRAW, "draw":
+                require(actor in self.keys and actor not in self.seeds)
+                require(
+                    draw_commitment(self.id, actor, value) == self.draw_commits[actor],
+                    "Wrong draw opening",
+                )
+                self.seeds[actor] = value
+                if len(self.seeds) == 6:
+                    self.moderator = drawn_moderator(self.id, self.keys, self.seeds)
+                    self.alive = self.seats
                     self.transition(Phase.DEAL, now)
             case Phase.DEAL, "deal":
                 require(
@@ -197,23 +212,15 @@ class Game:
             case Phase.RESOLVE, "kill":
                 require(mod)
                 self.eliminate(value, now)
-            case Phase.VOTE, "commit":
-                require(actor in self.alive and actor not in self.commitments)
-                binary(value, 32)
-                self.commitments[actor] = value
-                if len(self.commitments) == len(self.alive):
-                    self.transition(Phase.OPEN, now)
-            case Phase.OPEN, "vote":
-                require(isinstance(value, dict) and set(value) == {"target", "salt"})
-                target = value["target"]
+            case Phase.VOTE, "vote":
                 require(
                     actor in self.alive
                     and actor not in self.votes
-                    and target in self.candidates
-                    and self.commitments[actor]
-                    == ballot(self.id, self.turn - 1, actor, target, value["salt"])
+                    and isinstance(value, str)
+                    and value in self.candidates,
+                    "Invalid voter or candidate",
                 )
-                self.votes[actor] = target
+                self.votes[actor] = value
                 if len(self.votes) == len(self.alive):
                     counts = {
                         p: list(self.votes.values()).count(p) for p in self.candidates
@@ -222,7 +229,6 @@ class Game:
                         p for p, n in counts.items() if n == max(counts.values())
                     ]
                     self.votes = {}
-                    self.commitments = {}
                     if len(self.candidates) == 1:
                         self.eliminate(self.candidates[0], now)
                     else:

@@ -19,38 +19,96 @@ class PracticeRegistry(Registry):
         self.db.execute(
             "CREATE TABLE IF NOT EXISTS inputs (actor TEXT, body TEXT, stamp INTEGER)"
         )
-        for actor, body, stamp in self.db.execute(
-            "SELECT * FROM inputs ORDER BY rowid"
-        ):
-            self.apply(actor, json.loads(body), stamp)
+        self.db.execute("PRAGMA secure_delete = ON")
+        self.db.execute("CREATE TABLE IF NOT EXISTS retired (id TEXT PRIMARY KEY)")
+        self.db.execute(
+            "CREATE TABLE IF NOT EXISTS totals (actor TEXT PRIMARY KEY, net INTEGER)"
+        )
+        self.settled = {
+            room: {} for (room,) in self.db.execute("SELECT id FROM retired")
+        }
+        for actor, net in self.db.execute("SELECT actor, net FROM totals"):
+            self.balances[actor] = self.initial_balance(actor) + net
+        # Older journals also contain completed games. Read first so pruning
+        # during migration cannot skip interleaved commands from another room.
+        rows = self.db.execute("SELECT * FROM inputs ORDER BY rowid").fetchall()
+        self.legacy = False
+        for actor, body, stamp in rows:
+            cmd = json.loads(body)
+            if cmd["game"] in self.settled and cmd["action"] == "challenge":
+                continue  # Pre-compaction journals allowed challenges after payment.
+            if cmd["action"] == "settle":
+                self.settle(cmd["game"])
+            else:
+                # Existing practice journals may predate signed join terms.
+                if cmd["action"] == "join":
+                    game = self.games[cmd["game"]]
+                    cmd.update(stake=game.stake, fee=game.fee)
+                self.legacy = cmd["action"] == "create" and isinstance(
+                    cmd.get("value"), str
+                )
+                super().advance(actor, cmd, stamp)
+                self.legacy = False
 
-    def apply(self, actor, cmd, now):
-        if cmd["action"] != "settle":
-            return super().advance(actor, cmd, now)
-        game = self.games[cmd["game"]]
+    def initial_moderator(self, actor):
+        return actor if self.legacy else ""
+
+    @staticmethod
+    def initial_balance(actor):
+        return 0 if actor == "deployer" else INITIAL
+
+    def settle(self, room):
+        require(room in self.games, "Room unavailable or already settled")
+        game = self.games[room]
         require(game.result and not game.result.get("settled"))
-        for p, amount in game.result["payouts"].items():
-            self.balances[p] = (
-                self.balances.get(p, 0 if p == "deployer" else INITIAL) + amount
+        payouts = game.result["payouts"]
+        # Save only the completed match's net change. Other rooms' stakes are
+        # still represented by their own join inputs and replay exactly once.
+        with self.db:
+            self.db.execute("INSERT INTO retired VALUES (?)", (room,))
+            for actor, amount in payouts.items():
+                locked = game.locked(actor)
+                self.db.execute(
+                    "INSERT INTO totals VALUES (?, ?) ON CONFLICT(actor) "
+                    "DO UPDATE SET net = net + excluded.net",
+                    (actor, amount - locked),
+                )
+            self.db.execute(
+                "DELETE FROM inputs WHERE json_extract(body, '$.game') = ?", (room,)
             )
-        game.result["settled"] = True
-        return game.result
+        for actor, amount in payouts.items():
+            self.balances[actor] = (
+                self.balances.get(actor, self.initial_balance(actor)) + amount
+            )
+        self.release(room)
+        return {"id": room, "settled": True}
 
     def advance(self, actor, cmd, now):
+        if cmd["action"] == "settle":
+            return self.settle(cmd["game"])
         with self.db:
             self.db.execute(
                 "INSERT INTO inputs VALUES (?,?,?)", (actor, json.dumps(cmd), now)
             )
-            return self.apply(actor, cmd, now)
+            return super().advance(actor, cmd, now)
 
 
 state = PracticeRegistry()
 root = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
 
+def practice_time():
+    # Hosts can step their wall clock backwards. Never backdate an input
+    # before accepted history, including after a journal restart.
+    latest = max(
+        (g.history[-1]["time"] for g in state.games.values() if g.history), default=0
+    )
+    return max(latest, int(time.time()))
+
+
 class PracticeServer(HTTPServer):
     def service_actions(self):
-        now = int(time.time())
+        now = practice_time()
         for game in state.games.values():
             if game.deadline and now >= game.deadline:
                 state.advance(
@@ -82,19 +140,25 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         try:
             require(self.headers.get("Content-Type") == "application/json")
-            require(self.headers.get("Host") in {"localhost:5173", "127.0.0.1:5173"})
+            port = self.server.server_port
+            require(
+                self.headers.get("Host") in {f"localhost:{port}", f"127.0.0.1:{port}"}
+            )
             n = int(self.headers["Content-Length"])
             require(0 < n <= 8192)
             body = json.loads(self.rfile.read(n))
             if self.path == "/inspect":
                 return self.reply(
-                    {**state.inspect(body["game"]), "now": int(time.time())}
+                    {
+                        **state.inspect(body.get("query", body["game"])),
+                        "now": practice_time(),
+                    }
                 )
             actor, cmd = body["actor"], body["command"]
             require(
                 self.path == "/play" and actor in [f"0x{i:040x}" for i in range(1, 7)]
             )
-            self.reply(state.advance(actor, cmd, int(time.time())))
+            self.reply(state.advance(actor, cmd, practice_time()))
         except (ValueError, KeyError, TypeError, RecursionError) as e:
             self.reply({"error": str(e)}, 400)
 

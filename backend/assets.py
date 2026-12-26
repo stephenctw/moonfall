@@ -21,9 +21,18 @@ def config():
         value = settings[field]
         require(value.startswith("0x") and any(binary(value[2:], 20)))
     require(len(set(settings.values())) == 4 and type(settings["chain"]) is int)
-    require(settings["chain"] in (31337, 11155111))
-    if settings["chain"] == 11155111:
-        require(settings["token"] == "0xdfc2e94264261a1f9d2a754cf20055bc6287ae5b")
+    if deployment.exists():
+        networks = json.loads(Path(__file__).with_name("networks.json").read_text())
+        require(settings["portal"] == networks["portal"])
+        require(
+            any(
+                settings["chain"] == networks[name]["chain"]
+                and settings["token"] == networks[name]["token"]
+                for name in ("testnet", "mainnet")
+            )
+        )
+    else:
+        require(settings["chain"] == 31337)
     return settings
 
 
@@ -31,6 +40,7 @@ class Assets:
     def __init__(self, settings):
         self.settings = dict(settings)
         self.profit = 0
+        self.deposited = 0
         self.dust = {}
         self.withdrawals = {}
         self.last_deposit = -1
@@ -46,6 +56,7 @@ class Assets:
         balances[owner] = balances.get(owner, 0) + whole
         self.dust[owner] = dust
         self.last_deposit = index
+        self.deposited += amount
         return {"action": "deposit", "actor": owner, "amount": str(amount)}
 
     def withdraw(self, balances, owner, cmd, index):

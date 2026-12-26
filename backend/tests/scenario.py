@@ -1,4 +1,5 @@
 import hashlib
+import secrets
 import unittest
 from copy import deepcopy
 
@@ -6,7 +7,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from backend.crypto import ballot, drawn_wolf
+from backend.crypto import draw_commitment, drawn_moderator, drawn_wolf
 from backend.game import Game
 from backend.registry import Registry
 
@@ -30,39 +31,34 @@ class MatchCase(unittest.TestCase):
         return self.state.games[self.room]
 
     def command(self, action, value=None):
+        if action in ("create", "join") and isinstance(value, str):
+            p = next(
+                (p for p in self.players if self.public_key(p) == value),
+                self.players[0],
+            )
+            value = {
+                "key": value,
+                "commit": draw_commitment(self.room, p, self.seeds[p]),
+            }
         return {
             "game": self.room,
             "version": 1,
             "action": action,
             "value": value,
             "stake": self.stake,
+            "fee": 100 if self.stake else 0,
             "turn": 1 if action == "create" else self.game.turn,
         }
 
     def send(self, actor, action, value=None, now=10):
-        # The high-level fixture casts each sealed ballot then opens the batch.
-        if action == "vote" and isinstance(value, str):
-            if value not in self.game.candidates:
-                raise ValueError("Ineligible candidate")
-            if not self.game.commitments:
-                self.openings = {}
-            salt = "ab" * 32
-            commit = ballot(self.room, self.game.turn, actor, value, salt)
-            self.submit(actor, "commit", commit, now)
-            self.openings[actor] = {"target": value, "salt": salt}
-            if self.game.phase == "open":
-                for p, opening in self.openings.items():
-                    self.submit(p, "vote", opening, now)
-        else:
-            notice = self.submit(actor, action, value, now)
-            if action != "timeout":
-                return notice
+        notice = self.submit(actor, action, value, now)
         if (
             action in ("timeout", "vote")
             and self.game.phase == "audit"
             and self.game.interruption
         ):
             self.submit(self.players[0], "audit", self.key(self.players[0]), now)
+        return notice
 
     def submit(self, actor, action, value=None, now=10):
         return self.state.advance(actor, self.command(action, value), now)
@@ -94,15 +90,26 @@ class MatchCase(unittest.TestCase):
         nonce = hashlib.sha256(context).digest()[:12]
         return (nonce + cipher.encrypt(nonce, order.encode(), context)).hex()
 
-    def register(self, room, count=6):
+    def register(self, room, count=6, open_draw=True):
         self.room = room
         self.keys = {p: ec.generate_private_key(ec.SECP256R1()) for p in self.players}
         fixture = Game(room, self.players[0], self.stake)
         fixture.keys = {p: self.public_key(p) for p in self.players}
         while drawn_wolf(fixture, self.key(self.players[0])) != self.players[1]:
             self.keys[self.players[0]] = ec.generate_private_key(ec.SECP256R1())
+        fixture.keys = {p: self.public_key(p) for p in self.players}
+        self.seeds = {p: secrets.token_hex(32) for p in self.players}
+        while drawn_moderator(room, fixture.keys, self.seeds) != self.players[0]:
+            self.seeds[self.players[0]] = secrets.token_hex(32)
         for i, p in enumerate(self.players[:count]):
             self.send(p, "join" if i else "create", self.public_key(p))
+
+        if count == 6 and open_draw:
+            self.draw()
+
+    def draw(self):
+        for p in self.players:
+            self.send(p, "draw", self.seeds[p])
 
     def roles(self, assignment="WVVVV"):
         return {
@@ -135,5 +142,5 @@ class MatchCase(unittest.TestCase):
     def audit(self):
         moderator = self.players[0]
         self.send(moderator, "audit", self.key(moderator))
-        self.assertEqual(sum(self.game.result["payouts"].values()), self.stake * 10)
+        self.assertEqual(sum(self.game.result["payouts"].values()), self.stake * 6)
         return self.game.result
