@@ -1,5 +1,5 @@
 import { app, unit } from "../../infrastructure/deployment/deployment";
-import { name } from "../../infrastructure/networking/players";
+import { usePlayerName } from "../../infrastructure/networking/players";
 import { Enrollment } from "../../infrastructure/sessions/Enrollment";
 import { RoleSetup } from "./RoleSetup";
 import { seats, move, reveal } from "./crypto";
@@ -30,6 +30,7 @@ export function Controls({
   pick: (player: string) => void;
   options: string[];
 }) {
+  const name = usePlayerName();
   const remaining = g.deadline - now;
   const closed = g.phase === "closed",
     mod = who === g.moderator,
@@ -67,7 +68,7 @@ export function Controls({
       night: "living players",
       resolve: "moderator",
       vote: "living players",
-      reveal: name(g.victim),
+      check: "moderator",
       audit: "moderator",
     } as Record<string, string>
   )[g.phase];
@@ -202,22 +203,33 @@ export function Controls({
     );
   if (g.phase === "vote" && g.pending.includes(who))
     return order("Cast public vote", (p) => play("vote", p));
-  if (
-    (g.phase === "reveal" && who === g.victim) ||
-    (g.phase === "audit" && mod)
-  )
+  if (g.phase === "check" && mod)
+    return (
+      <RoleSetup
+        key={g.turn}
+        g={g}
+        who={who}
+        busy={busy}
+        play={play}
+        action="check"
+      />
+    );
+  if (g.phase === "audit" && mod)
     return (
       <>
-        <p>Publish this seat’s one-game key to verify the evidence.</p>
+        <p>
+          Publish the moderator’s one-game key for final verification. All roles
+          and night orders will become public.
+        </p>
         <button
           onClick={() =>
             play(
-              mod ? "audit" : "reveal",
+              "audit",
               Promise.resolve().then(() => reveal(g, who)),
             )
           }
         >
-          {mod ? "Run verification" : "Reveal role"}
+          Run verification
         </button>
       </>
     );

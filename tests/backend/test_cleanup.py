@@ -15,6 +15,30 @@ from tests.backend.test_rollups import request
 
 
 class CleanupTests(MatchCase):
+    def test_restart_reads_historical_reveal_but_new_turns_require_moderator(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "practice.db"
+            self.state = PracticeRegistry(path)
+            self.start("upgrade")
+            self.orders(a)
+            self.send(mod, "kill", a)
+            self.game.legacy_reveals = self.game.turn
+            self.send(a, "reveal", self.key(a))
+            self.state.db.close()
+            self.state = PracticeRegistry(path)
+            self.assertEqual(self.game.phase, "vote")
+            for p in self.game.alive:
+                self.send(p, "vote", wolf)
+            with self.assertRaises(ValueError):
+                self.send(wolf, "reveal", self.key(wolf))
+            self.check()
+            self.assertEqual(self.audit()["winner"], "village")
+            self.state.db.close()
+            self.state = PracticeRegistry(path)
+            self.addCleanup(self.state.db.close)
+            self.send(b, "challenge")
+            self.assertEqual(self.game.result["winner"], "village")
+
     def test_journal_preserves_old_and_new_tie_rules(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "practice.db"

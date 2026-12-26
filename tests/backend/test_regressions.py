@@ -51,7 +51,7 @@ class EvidenceTests(MatchCase):
     def test_bad_order_forfeits_stake(self):
         self.orders(a, {b: "1"})
         self.send(mod, "kill", a)
-        self.send(a, "reveal", self.key(a))
+        self.check()
         self.vote(wolf)
         result = self.audit()
         self.assertEqual(result["payouts"][b], 0)
@@ -89,7 +89,7 @@ class EvidenceTests(MatchCase):
         self.reject(b, "vote", wolf)
         for actor in [wolf, c, d]:
             self.send(actor, "vote", wolf)
-        self.assertEqual(self.game.phase, "reveal")
+        self.assertEqual(self.game.phase, "check")
         self.assertEqual(self.game.victim, wolf)
         self.assertEqual(self.game.turn, turn + 1)
         self.assertEqual(

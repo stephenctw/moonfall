@@ -8,7 +8,7 @@ import { Chat } from "../../infrastructure/networking/Chat";
 import { useEffect, useState } from "react";
 import { type Game } from "./model";
 import { sessionFor } from "../../infrastructure/sessions/signers";
-import { name } from "../../infrastructure/networking/players";
+import { usePlayerName } from "../../infrastructure/networking/players";
 import { consensus } from "../../infrastructure/cartesi/network";
 import { role, victim } from "./crypto";
 
@@ -25,7 +25,7 @@ const titles: Record<string, string> = {
   night: "Night falls",
   resolve: "Announce the victim",
   vote: "Village vote",
-  reveal: "Reveal the fallen",
+  check: "Check for victory",
   audit: "Verify the match",
   closed: "Match archive",
 };
@@ -46,6 +46,7 @@ export function Table({
   play: (a: string, v?: unknown, optIn?: boolean) => Promise<boolean>;
   busy: boolean;
 }) {
+  const name = usePlayerName();
   const [secret, set] = useState(""),
     [choice, choose] = useState({ turn: g.turn, player: "" }),
     [chain, status] = useState("");

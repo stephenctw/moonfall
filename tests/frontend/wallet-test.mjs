@@ -123,11 +123,14 @@ try {
     assert.equal(await page.evaluate(() => window.requests), prompts);
     console.log("Finalized withdrawal claimed and duplicate prevented");
   } else {
+    const nickname = page.getByLabel("Display name");
+    await nickname.fill("Captain");
     await page.getByPlaceholder("pine-hollow").fill("wallet-" + Date.now());
     const optIn = page.getByLabel("Auto-sign this game");
     await page.getByText("Create room").click();
     await page.getByText("1/6 ready", { exact: true }).waitFor();
     await seat(1);
+    await nickname.fill("Guest 1");
     await page.getByText("Join room", { exact: true }).click();
     await page.getByText("2/6 ready", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Leave room" }).click();
@@ -139,6 +142,7 @@ try {
       .click();
     for (let i = 1; i <= 5; i++) {
       await seat(i);
+      await nickname.fill("Guest " + i);
       await page.getByRole("button", { name: "Join room" }).click();
       await page.getByText(i + 1 + "/6 ready", { exact: true }).waitFor();
     }
@@ -173,6 +177,7 @@ try {
       );
     await page.getByText("Draw the moderator").waitFor();
     await checked(5);
+    assert.match(await page.locator(".seats").innerText(), /Captain/);
     await page.evaluate(() => {
       window.denyNext = true;
     });

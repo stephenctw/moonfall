@@ -30,7 +30,7 @@ def payouts(g):
     if g.result["status"] == "verified":
         amounts[mod] += stake * 16 // 100
         for p, role in g.result["roles"].items():
-            if g.winner == "wolf":
+            if g.result["winner"] == "wolf":
                 amounts[p] = stake * (176 if role == "W" else 72) // 100
             else:
                 amounts[p] = stake * (0 if role == "W" else 116) // 100

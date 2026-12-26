@@ -2,11 +2,12 @@ import { app, chatUrl } from "../deployment/deployment";
 import { useEffect, useRef, useState } from "react";
 import { stringToHex } from "viem";
 import { provider } from "../wallet/client";
-import { name } from "./players";
+import { usePlayerName } from "./players";
 
 type Line = { actor: string; text: string };
 
 export function Chat({ room, who }: { room: string; who: string }) {
+  const name = usePlayerName();
   if (!chatUrl) return null;
   const [lines, log] = useState<Line[]>([]),
     [text, edit] = useState(""),

@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
-import { name } from "../../infrastructure/networking/players";
+import { usePlayerName } from "../../infrastructure/networking/players";
 import type { Game } from "./model";
 import type { Snapshot } from "./bots";
 
 type Props = { g: Game; snapshot?: Snapshot; chain?: string };
 type Event = Game["history"][number];
-const roles: Record<string, string> = { W: "Werewolf", V: "Villager" };
 const seatActions: Record<string, string> = {
   join: "Joined",
   draw: "Entered draw",
@@ -14,11 +13,11 @@ const seatActions: Record<string, string> = {
   move: "Order sent",
   kill: "Announced victim",
   vote: "Voted",
-  reveal: "Revealed role",
+  check: "Checked victory",
   timeout: "Timeout",
 };
 
-function summary(e: Event, g: Game) {
+function summary(e: Event, name: (address: string) => string) {
   const actor =
     e.actor === "0x" + "0".repeat(40) ? "Practice timer" : name(e.actor);
   const detail: Record<string, string> = {
@@ -27,7 +26,8 @@ function summary(e: Event, g: Game) {
     deal: "dealt encrypted roles",
     confirm: "confirmed a role",
     move: "submitted an encrypted order",
-    reveal: "revealed " + (roles[g.revealed[e.actor]] ?? "an invalid role"),
+    check:
+      e.value === "finish" ? "Requested final verification" : "Play continues",
     vote: "voted for " + name(String(e.value)),
     kill: "Moderator announced " + name(String(e.value)) + " as the victim",
   };
@@ -57,7 +57,7 @@ function Inspector({ g, snapshot, chain }: Props) {
       verification: g.result.status,
       violations: g.result.violations,
       challengers: g.challenges,
-      consensus: chain || "Local simulation",
+      consensus: chain || "Pending",
     },
   };
   return (
@@ -65,7 +65,7 @@ function Inspector({ g, snapshot, chain }: Props) {
       <summary>Developer console</summary>
       <p>
         {snapshot
-          ? "Simulation · commands and Python registry responses in order. Time advances one second per input."
+          ? "Anvil transactions and Cartesi notices in InputBox order."
           : "Gameplay history and current room state. Outputs show the game result."}{" "}
         One-game keys are hidden.
       </p>
@@ -102,6 +102,7 @@ function Inspector({ g, snapshot, chain }: Props) {
   );
 }
 export function Replay(props: Props) {
+  const name = usePlayerName();
   const { g } = props;
   const [cursor, seek] = useState<number>(),
     [playing, play] = useState(false);
@@ -154,6 +155,7 @@ export function Replay(props: Props) {
               .find((e) => e.actor === p);
             const fallen = events.some(
               (e) =>
+                e.eliminated === p ||
                 (e.action === "kill" && e.value === p) ||
                 (e.actor === p && e.action === "reveal"),
             );
@@ -169,7 +171,7 @@ export function Replay(props: Props) {
           })}
         </div>
         <p aria-live="polite">
-          Turn {event.turn} · {summary(event, g)}
+          Turn {event.turn} · {summary(event, name)}
         </p>
         {position === conflict + 1 && jumped?.expected && (
           <strong>
@@ -218,7 +220,7 @@ export function Replay(props: Props) {
           <summary>Event log</summary>
           {events.map((e, i) => (
             <button key={i} className="quiet" onClick={() => go(i + 1)}>
-              Turn {e.turn} · {summary(e, g)}
+              Turn {e.turn} · {summary(e, name)}
             </button>
           ))}
         </details>

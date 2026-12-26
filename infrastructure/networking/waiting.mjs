@@ -1,4 +1,5 @@
 // A reservation never authorizes a game input, a session or a debit.
+import { cleanName, available } from "./names.ts";
 import { randomUUID } from "node:crypto";
 import { verifyMessage } from "viem";
 import { WebSocket } from "ws";
@@ -22,7 +23,11 @@ export function waitingRelay(app, registered) {
       (p) => seats.get(p)?.readyState === WebSocket.OPEN,
     );
     if (live.length === room.players.length) return false;
-    for (const p of room.players) if (!live.includes(p)) seats.delete(p);
+    for (const p of room.players)
+      if (!live.includes(p)) {
+        seats.delete(p);
+        delete room.names[p];
+      }
     room.players = live;
     room.revision = randomUUID();
     if (!live.length) rooms.delete(room.id);
@@ -93,9 +98,16 @@ export function waitingRelay(app, registered) {
       if (working || ++requests > 20) return socket.close();
       working = true;
       try {
-        const { action, id, who, stake, fee, signature, revision } = JSON.parse(
-          data.toString(),
-        );
+        const {
+          action,
+          id,
+          who,
+          stake,
+          fee,
+          signature,
+          revision,
+          nickname = "",
+        } = JSON.parse(data.toString());
         if (
           !["create", "join", "leave", "begin"].includes(action) ||
           typeof id !== "string" ||
@@ -114,6 +126,12 @@ export function waitingRelay(app, registered) {
           )
         )
           throw Error();
+        const reserving = action === "create" || action === "join";
+        if (
+          reserving &&
+          ((app && !nickname) || cleanName(nickname) !== nickname)
+        )
+          throw Error();
         const message = [
           "Moonfall waiting room only",
           app?.toLowerCase(),
@@ -123,9 +141,9 @@ export function waitingRelay(app, registered) {
           stake,
           fee,
           revision,
+          nickname,
           nonce,
         ].join(" / ");
-        const reserving = action === "create" || action === "join";
         if (
           app &&
           reserving &&
@@ -142,6 +160,7 @@ export function waitingRelay(app, registered) {
           rooms.set(id, {
             id,
             players: [who],
+            names: nickname ? { [who]: nickname } : {},
             stake,
             fee,
             expires: now() + 1800,
@@ -161,11 +180,17 @@ export function waitingRelay(app, registered) {
             throw Error();
           if (action === "join") {
             if (r.players.includes(who) || r.players.length >= 6) throw Error();
+            if (nickname) {
+              if (!available(nickname, Object.values(r.names)))
+                return reply("That name is already taken in this room.");
+              r.names[who] = nickname;
+            }
             r.players.push(who);
             owners.get(r).set(who, socket);
           } else if (action === "leave") {
             if (!r.players.includes(who)) throw Error();
             owners.get(r).delete(who);
+            delete r.names[who];
             r.players = r.players.filter((p) => p !== who);
             if (!r.players.length) rooms.delete(id);
           } else {

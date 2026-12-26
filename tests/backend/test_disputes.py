@@ -4,6 +4,7 @@ from copy import deepcopy
 from itertools import permutations
 
 from application.backend.registry import Registry
+from application.backend.rules import winning_side
 from tests.backend.scenario import MatchCase, a, b, c, d, mod, wolf
 
 outsider = "0x" + "f" * 40
@@ -24,6 +25,53 @@ class ModerationTest(MatchCase):
         self.send(a, "challenge")
         self.assertEqual(self.game.challenges, [a])
         self.assertEqual(self.game.result, report)
+
+    def test_victory_counts_all_surviving_wolves(self):
+        roles = {wolf: "W", a: "W", b: "V", c: "V", d: "V"}
+        self.assertEqual(winning_side([wolf, a, b, c, d], roles), "")
+        self.assertEqual(winning_side([a, b, c], roles), "")
+        self.assertEqual(winning_side([wolf, a, b, c], roles), "wolf")
+        self.assertEqual(winning_side([b, c], roles), "village")
+
+    def test_fallen_seats_never_publish_a_key(self):
+        self.orders(a)
+        self.send(mod, "kill", a)
+        self.assertEqual(self.game.pending, [mod])
+        self.reject(a, "reveal", self.key(a))
+        self.reject(a, "check", "continue")
+        self.reject(mod, "check", self.key(a))
+        self.check()
+        self.vote(b)
+        self.night(c)
+        view = self.state.inspect(self.room)
+        self.assertNotIn("revealed", view)
+        self.assertEqual(view["phase"], "audit")
+        self.assertEqual(view["result"], {})
+        self.assertEqual(
+            [e["value"] for e in view["history"] if e["action"] == "check"],
+            ["continue", "continue", "finish"],
+        )
+        self.assertFalse(any(e["action"] == "reveal" for e in view["history"]))
+        self.assertEqual(self.audit()["roles"], dict(zip(self.players[1:], "WVVVV")))
+
+    def test_premature_finish_is_moderator_fault(self):
+        self.orders(a)
+        self.send(mod, "kill", a)
+        self.send(mod, "check", "finish")
+        self.assert_slashed("Premature finish")
+
+    def test_play_after_village_win_waives_spurious_timeouts(self):
+        self.night(a)
+        for p in self.game.alive:
+            self.send(p, "vote", wolf)
+        self.send(mod, "check", "continue")
+        self.submit(b, "timeout", now=self.game.deadline)
+        self.submit(mod, "audit", self.key(mod), now=self.game.deadline - 1)
+        self.assertEqual(self.game.result["penalties"], {mod: 2500})
+        self.assertEqual(
+            self.game.result["violations"][0]["reason"], "Continued after victory"
+        )
+        self.send(a, "challenge", now=self.game.result["time"])
 
     def test_all_dishonest_first_night_substitutions(self):
         for expected, actual in permutations([a, b, c, d], 2):
@@ -80,7 +128,7 @@ class ModerationTest(MatchCase):
         for p in self.game.seats:
             self.send(p, "confirm")
         self.night(a)
-        self.assertEqual(self.game.revealed[a], "?")
+        self.vote(wolf)
         self.assert_slashed("Invalid role distribution")
 
     def test_moderator_cannot_end_game_or_publish_wrong_audit_key(self):
@@ -100,7 +148,7 @@ class ModerationTest(MatchCase):
                 self.start(f"order-{i}")
                 self.orders(a, {actor: order})
                 self.send(mod, "kill", a)
-                self.send(a, "reveal", self.key(a))
+                self.check()
                 self.vote(wolf)
                 result = self.audit()
                 self.assertEqual(result["status"], "invalid")
@@ -117,7 +165,7 @@ class ModerationTest(MatchCase):
         for p in self.game.alive:
             self.send(p, "move", old if p == wolf else self.box(p, "move:2", "-"))
         self.send(mod, "kill", c)
-        self.send(c, "reveal", self.key(c))
+        self.check()
         (violation,) = self.audit()["violations"]
         self.assertEqual(violation["actor"], wolf)
         self.assertEqual(violation["reason"], "Invalid night order")

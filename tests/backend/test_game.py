@@ -84,11 +84,11 @@ class GameTest(MatchCase):
         for _ in range(4):
             for p, t in zip(self.game.alive, [wolf, b, wolf, b]):
                 self.send(p, "vote", t)
-        self.assertEqual(self.game.phase, "reveal")
+        self.assertEqual(self.game.phase, "check")
         self.assertIn(self.game.victim, [wolf, b])
         self.assertEqual(self.game.tiebreak["candidates"], [wolf, b])
         selected = self.game.victim
-        self.send(selected, "reveal", self.key(selected))
+        self.check()
         if selected != wolf:
             self.night(c)
         result = self.audit()
@@ -132,7 +132,7 @@ class GameTest(MatchCase):
                 p, "move", self.box(p, "move:1", "1" if p == wolf else "-"), now=150
             )
         self.send(mod, "kill", a, now=290)
-        self.send(a, "reveal", self.key(a), now=430)
+        self.check(now=430)
         self.assertTrue(self.game.capped)
         self.assertEqual(self.game.deadline, deadline)
         self.send(c, "timeout", now=deadline)
@@ -164,14 +164,14 @@ class GameTest(MatchCase):
         self.assertEqual(self.game.result["payouts"]["deployer"], 600)
         self.send(a, "challenge", now=350)
 
-    def test_reveal_timeout_only_targets_victim(self):
+    def test_check_timeout_only_targets_moderator(self):
         self.night(a)
         for p in self.game.alive:
             self.send(p, "vote", wolf)
-        self.assertEqual(self.game.pending, [wolf])
+        self.assertEqual(self.game.pending, [mod])
         self.send(a, "timeout", now=self.game.deadline)
-        self.assertEqual(self.game.result["penalties"], {wolf: 2500})
-        self.assertEqual(self.game.result["payouts"][wolf], 0)
+        self.assertEqual(self.game.result["penalties"], {mod: 2500})
+        self.assertEqual(self.game.result["payouts"][mod], 0)
 
     def test_automatic_local_lobby_timeout(self):
         from unittest.mock import patch
@@ -228,7 +228,7 @@ class GameTest(MatchCase):
         self.night(a)
         for p in self.game.alive:
             self.send(p, "vote", b, now=50)
-        self.send(b, "reveal", self.key(b), now=100)
+        self.check(now=100)
         self.assertEqual(self.game.round_deadline, 700)
         self.assertEqual(self.game.pending, [wolf, c, d])
         self.send(d, "timeout", now=self.game.deadline)

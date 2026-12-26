@@ -20,7 +20,7 @@ class CustomizationTest(MatchCase):
             now = view["deadline"] - 1
             for voter in self.game.alive:
                 self.submit(voter, "vote", wolf, now=now)
-            self.submit(wolf, "reveal", self.key(wolf), now=now)
+            self.submit(mod, "check", "finish", now=now)
             self.submit(mod, "audit", self.key(mod), now=now)
             self.submit(b, "challenge", now=now)
             self.assertEqual(self.game.result["winner"], "village")

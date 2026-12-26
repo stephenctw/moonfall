@@ -130,6 +130,18 @@ export async function deal(g: Game) {
 export const role = (g: Game, p: string) => exchange(g, p, p, "role");
 export const move = (g: Game, p: string, value: string) =>
   exchange(g, p, p, "move:" + g.round, value);
+// Only the moderator can open the surviving seats' boxes. Send one decision,
+// never a role, player key or faction count.
+export async function victoryCheck(g: Game) {
+  const roles = await Promise.all(
+    g.alive.map((p) => exchange(g, g.moderator, p, "role")),
+  );
+  if (roles.some((r) => r !== "W" && r !== "V")) return "finish";
+  const wolves = roles.filter((r) => r === "W").length;
+  return wolves === 0 || wolves >= roles.length - wolves
+    ? "finish"
+    : "continue";
+}
 export async function huntOrder(g: Game) {
   for (const p of g.alive) {
     if ((await exchange(g, g.moderator, p, "role")) === "W") {

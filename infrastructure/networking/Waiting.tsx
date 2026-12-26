@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { stringToHex, type Address } from "viem";
 import { app, chatUrl, unit } from "../deployment/deployment";
 import { provider } from "../wallet/client";
-import { name } from "./players";
+import { cleanName, available, nameHelp } from "./names";
+import { usePlayerName } from "./players";
 import { Enrollment } from "../sessions/Enrollment";
 import { duration } from "./duration";
 
@@ -12,13 +13,48 @@ export type WaitingRoom = {
   fee: number;
   revision: string;
   players: string[];
+  names: Record<string, string>;
   expires: number;
   starting: number;
 };
 type Action = "create" | "join" | "leave" | "begin";
 type Terms = Pick<WaitingRoom, "id" | "stake" | "fee" | "revision">;
 
-export function useWaiting() {
+type Roster = Record<string, string>;
+const storageKey = "moonfall-names/" + (app?.toLowerCase() || "practice");
+function loadRosters(): Map<string, Roster> {
+  try {
+    return new Map(JSON.parse(sessionStorage.getItem(storageKey) || "[]"));
+  } catch {
+    return new Map();
+  }
+}
+export function NameField({
+  value,
+  change,
+}: {
+  value: string;
+  change: (s: string) => void;
+}) {
+  return (
+    <label>
+      Display name
+      <input
+        maxLength={20}
+        autoComplete="nickname"
+        placeholder="Your name in this room"
+        value={value}
+        onChange={(e) => change(e.target.value)}
+      />
+    </label>
+  );
+}
+export function useWaiting(who: string) {
+  const rosters = useRef<Map<string, Roster> | null>(null);
+  if (!rosters.current) rosters.current = loadRosters();
+  const account = useRef(who);
+  account.current = who;
+
   const [rooms, list] = useState<WaitingRoom[]>([]);
   const [online, status] = useState(false);
   const socket = useRef<WebSocket | null>(null);
@@ -56,6 +92,11 @@ export function useWaiting() {
               r.players.every(
                 (p) => typeof p === "string" && /^0x[0-9a-f]{40}$/.test(p),
               ) &&
+              r.names &&
+              typeof r.names === "object" &&
+              Object.entries(r.names).every(
+                ([p, n]) => r.players.includes(p) && !!n && cleanName(n) === n,
+              ) &&
               Number.isSafeInteger(r.stake) &&
               Number.isSafeInteger(r.fee) &&
               Number.isSafeInteger(r.starting) &&
@@ -69,6 +110,19 @@ export function useWaiting() {
           )
         )
           return ws.close();
+        for (const room of data.rooms as WaitingRoom[]) {
+          if (!room.starting || !room.players.includes(account.current))
+            continue;
+          const cache = rosters.current!;
+          cache.delete(room.id);
+          cache.set(room.id, room.names);
+          if (cache.size > 20) cache.delete(cache.keys().next().value!);
+          try {
+            sessionStorage.setItem(storageKey, JSON.stringify([...cache]));
+          } catch {
+            /* Storage optional. */
+          }
+        }
         list(data.rooms);
         if (data.nonce) {
           nonce.current = data.nonce;
@@ -98,6 +152,7 @@ export function useWaiting() {
     action: Action,
     who: string,
     { id, stake, fee, revision }: Terms,
+    rawName = "",
   ) {
     if (!who) throw Error("Connect MetaMask first");
     if (!/^[a-z0-9-]{1,32}$/.test(id))
@@ -108,6 +163,22 @@ export function useWaiting() {
       throw Error("Waiting room unavailable");
     if (![revision, challenge].every((v) => /^(new|[a-f0-9-]{36})$/.test(v)))
       throw Error("Invalid lobby request");
+    const nickname = cleanName(rawName);
+    if (
+      (action === "create" || action === "join") &&
+      (app || rawName) &&
+      !nickname
+    )
+      throw Error(nameHelp);
+    if (
+      action === "join" &&
+      nickname &&
+      !available(
+        nickname,
+        Object.values(rooms.find((r) => r.id === id)?.names ?? {}),
+      )
+    )
+      throw Error("That name is already taken in this room.");
     const message = [
       "Moonfall waiting room only",
       app?.toLowerCase(),
@@ -117,6 +188,7 @@ export function useWaiting() {
       stake,
       fee,
       revision,
+      nickname,
       challenge,
     ].join(" / ");
     const signature =
@@ -145,11 +217,20 @@ export function useWaiting() {
         },
       };
       ws.send(
-        JSON.stringify({ action, who, id, stake, fee, revision, signature }),
+        JSON.stringify({
+          action,
+          who,
+          id,
+          stake,
+          fee,
+          revision,
+          nickname,
+          signature,
+        }),
       );
     });
   }
-  return { rooms, online, reserve };
+  return { rooms, online, reserve, rosters: rosters.current };
 }
 
 export function Waiting({
@@ -157,6 +238,7 @@ export function Waiting({
   who,
   busy,
   disabled,
+  nameField,
   onAction,
   onStart,
 }: {
@@ -164,9 +246,11 @@ export function Waiting({
   who: string;
   busy: boolean;
   disabled: boolean;
+  nameField: React.ReactNode;
   onAction: (a: "join" | "leave") => void;
   onStart: (auto: boolean) => void;
 }) {
+  const name = usePlayerName();
   const [now, set] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
     const t = setInterval(() => set(Math.floor(Date.now() / 1000)), 1000);
@@ -196,6 +280,11 @@ export function Waiting({
                     {name(actor)}
                     {actor === who ? " · You" : ""}
                   </h3>
+                  {room.names[actor] && (
+                    <small title={actor}>
+                      {actor.slice(0, 6)}…{actor.slice(-4)}
+                    </small>
+                  )}
                   <p>{i ? "Ready" : "Starts registration"}</p>
                 </article>
               ) : (
@@ -246,12 +335,15 @@ export function Waiting({
                 </button>
               ) : (
                 !full && (
-                  <button
-                    disabled={busy || !who}
-                    onClick={() => onAction("join")}
-                  >
-                    Join room
-                  </button>
+                  <>
+                    {nameField}
+                    <button
+                      disabled={busy || !who}
+                      onClick={() => onAction("join")}
+                    >
+                      Join room
+                    </button>
+                  </>
                 )
               )}
               {disabled && (

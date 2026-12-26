@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { type Game } from "./model";
-import { name } from "../../infrastructure/networking/players";
+import { usePlayerName } from "../../infrastructure/networking/players";
 
 const icons = {
   moon: "M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z M17 2v6m-3-3h6m1 4v3m-1.5-1.5h3",
@@ -49,7 +49,7 @@ export function Guide({ demo = false }: { demo?: boolean }) {
         </div>
         {demo ? (
           <>
-            <h3>Choose a free table</h3>
+            <h3>Choose a Devnet table</h3>
             <p>
               Play alone or share a screen with a friend. The computer fills
               every remaining seat, including the moderator. Only open your own
@@ -62,15 +62,15 @@ export function Guide({ demo = false }: { demo?: boolean }) {
             <p>
               Reserve or leave for free. Once all six are ready, the first seat
               starts registration. Register each seat to enter the moderator
-              draw. In practice, use Switch to play each seat in turn.
+              draw.
             </p>
           </>
         )}
         <h3>Night · Keep your role secret</h3>
         <p>
           Four villagers sleep. The wolf chooses a victim. Night actions are
-          encrypted. The moderator announces the victim, who must reveal their
-          role.
+          encrypted. The moderator announces the victim. Fallen players keep
+          their roles secret until the final audit.
         </p>
         <h3>Day · Find the wolf</h3>
         <p>
@@ -88,8 +88,8 @@ export function Guide({ demo = false }: { demo?: boolean }) {
         </p>
         {demo ? (
           <p>
-            All amounts are simulated. Your game waits for you, and leaving
-            clears the match.
+            Anvil wallets stake mock CTSI. Deadlines run on chain time. Leaving
+            early can forfeit your stake.
           </p>
         ) : (
           <p>
@@ -127,6 +127,7 @@ export function Village({
   pick: (p: string) => void;
   labels: Record<string, string>;
 }) {
+  const name = usePlayerName();
   const players = Object.keys(g.keys);
   const voting = g.phase === "vote";
   const votes = Object.values(g.votes);
@@ -156,7 +157,7 @@ export function Village({
       )}
       <div className="seats">
         {players.map((p, i) => {
-          const role = g.result.roles?.[p] || g.revealed[p];
+          const role = g.result.roles?.[p];
           const done =
             g.phase === "draw"
               ? !g.pending.includes(p)
@@ -191,7 +192,7 @@ export function Village({
                 <span>{i + 1}</span>
               </div>
               <div>
-                <h3>
+                <h3 title={p}>
                   {name(p)} {done ? "✓" : ""}
                   {p === who && <em>You</em>}
                 </h3>
@@ -202,7 +203,9 @@ export function Village({
                       ? "Moderator"
                       : fallen
                         ? "Fallen" + (role ? " · " + labels[role] : "")
-                        : labels[role] || "Alive"}
+                        : role
+                          ? labels[role]
+                          : "Alive"}
                 </p>
               </div>
               {voting && g.alive.includes(p) && (

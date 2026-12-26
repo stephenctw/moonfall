@@ -52,7 +52,7 @@ export function record(tx: Tx) {
   }
   window.dispatchEvent(new Event("moonfall-tx"));
 }
-export function mined(tx: Tx, receipt: TransactionReceipt) {
+export function inputEvent(receipt: TransactionReceipt) {
   const event = parseEventLogs({
     abi: parseAbi([
       "event InputAdded(address indexed appContract,uint256 indexed index,bytes input)",
@@ -61,6 +61,10 @@ export function mined(tx: Tx, receipt: TransactionReceipt) {
       (log) => log.address.toLowerCase() === inputBox.toLowerCase(),
     ),
   }).find((e) => e.args.appContract.toLowerCase() === app?.toLowerCase());
+  return event;
+}
+export function mined(tx: Tx, receipt: TransactionReceipt) {
+  const event = inputEvent(receipt);
   record({
     ...tx,
     block: String(receipt.blockNumber),

@@ -1,5 +1,3 @@
-import { DemoMenu, DemoRoot } from "./Showcase";
-import type { Mode } from "./bots";
 import { Guide, Icon } from "./Village";
 import { Alerts } from "./Alerts";
 import { Transactions } from "../../infrastructure/wallet/Transactions";
@@ -18,10 +16,15 @@ import {
   discardRoom,
   storedRooms,
 } from "../../infrastructure/sessions/signers";
-import { demos, name } from "../../infrastructure/networking/players";
+import {
+  demos,
+  name,
+  PlayerNames,
+} from "../../infrastructure/networking/players";
 import { inspect, send } from "../../infrastructure/cartesi/network";
 import {
   Waiting,
+  NameField,
   useWaiting,
   type WaitingRoom,
 } from "../../infrastructure/networking/Waiting";
@@ -32,12 +35,12 @@ import { duration, urgency } from "./Deadline";
 import { register } from "./crypto";
 import "./theme.css";
 
+const playDevnet = import.meta.env.MODE === "devnet" && app && !remote;
 function nextSeat(game: Game) {
   if (game.phase === "lobby") return demos.find((p) => !game.keys[p]);
   return game.pending[0];
 }
-function App({ launch }: { launch: (mode: Mode) => void }) {
-  const waiting = useWaiting();
+function App({ menu }: { menu?: React.ReactNode }) {
   const [who, choose] = useState(app ? "" : demos[0]),
     [id, open] = useState(""),
     [g, setGame] = useState<Game>(),
@@ -54,6 +57,15 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
     [page, turnPage] = useState(0),
     [history, historyPage] = useState(0),
     [mine, show] = useState(false);
+  const waiting = useWaiting(who);
+  const [aliases, setAliases] = useState<Record<string, string>>({});
+  const alias = aliases[who] ?? "";
+  const nameField = (
+    <NameField
+      value={alias}
+      change={(s) => setAliases({ ...aliases, [who]: s })}
+    />
+  );
   const registration = useRegistration(gas, rate);
   const { budget, reserve, lag } = registration;
   const fee = level ? reserve : 0;
@@ -175,7 +187,12 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
           ? { id: room.trim().toLowerCase(), stake, fee, revision: "new" }
           : reserved;
       if (!terms) throw Error("Room unavailable");
-      await waiting.reserve(action, who, terms);
+      await waiting.reserve(
+        action,
+        who,
+        terms,
+        action === "leave" ? "" : alias,
+      );
       open(action === "leave" ? "" : terms.id);
       if (action === "create") edit("");
     });
@@ -267,7 +284,7 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
               ? "Ethereum mainnet · Real CTSI"
               : "Dave · Sepolia"
             : app
-              ? "Dave · Local chain"
+              ? "Dave · Devnet"
               : "Local practice"}
         </small>
         <div className="wallet">
@@ -305,7 +322,10 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
         <p className="node-state">
           {lag === undefined
             ? "Checking node sync · paid registration paused"
-            : "Input scan · " + lag + " blocks behind Ethereum"}
+            : "Input scan · " +
+              lag +
+              " blocks behind " +
+              (remote ? "Ethereum" : "Anvil")}
         </p>
       )}
       {!waiting.online && (
@@ -365,28 +385,33 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
             )}
             <Guide />
           </div>
-          {g?.id === id ? (
-            <Table
-              key={id + who}
-              blocked={unsafe(g.stake)}
-              {...{ g, who, play, busy, now, reserve }}
-            />
-          ) : reserved ? (
-            <Waiting
-              key={id + who}
-              room={reserved}
-              who={who}
-              busy={busy || !waiting.online}
-              disabled={unsafe(reserved.stake) || !who}
-              onAction={reserveRoom}
-              onStart={(opt) => play("create", undefined, opt, reserved)}
-            />
-          ) : (
-            <p>
-              Checking for registration… If the waiting room expired or
-              disconnected, return to All rooms.
-            </p>
-          )}
+          <PlayerNames.Provider
+            value={reserved?.names ?? waiting.rosters.get(id) ?? {}}
+          >
+            {g?.id === id ? (
+              <Table
+                key={id + who}
+                blocked={unsafe(g.stake)}
+                {...{ g, who, play, busy, now, reserve }}
+              />
+            ) : reserved ? (
+              <Waiting
+                key={id + who}
+                room={reserved}
+                nameField={nameField}
+                who={who}
+                busy={busy || !waiting.online}
+                disabled={unsafe(reserved.stake) || !who}
+                onAction={reserveRoom}
+                onStart={(opt) => play("create", undefined, opt, reserved)}
+              />
+            ) : (
+              <p>
+                Checking for registration… If the waiting room expired or
+                disconnected, return to All rooms.
+              </p>
+            )}
+          </PlayerNames.Provider>
         </>
       ) : (
         <>
@@ -394,9 +419,9 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
             <small>Werewolf · Six seats</small>
             <h1>Find the wolf.</h1>
             <p>Four villagers. One wolf. One moderator.</p>
-            <Guide />
+            <Guide demo={!!playDevnet} />
           </section>
-          {!app && <DemoMenu launch={launch} />}
+          {menu}
           <div className="layout lobby">
             <section>
               {released && (
@@ -557,6 +582,7 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
               <h2>
                 <Icon id="add" /> Start a game
               </h2>
+              {nameField}
               <label>
                 Room name
                 <input
@@ -659,6 +685,16 @@ function App({ launch }: { launch: (mode: Mode) => void }) {
   );
 }
 
+const Devnet =
+  import.meta.env.MODE === "devnet"
+    ? React.lazy(() => import("./Showcase"))
+    : null;
 createRoot(document.getElementById("root")!).render(
-  app ? <App launch={() => {}} /> : <DemoRoot lobby={App} />,
+  playDevnet && Devnet ? (
+    <React.Suspense fallback={<p>Loading Devnet…</p>}>
+      <Devnet lobby={App} />
+    </React.Suspense>
+  ) : (
+    <App />
+  ),
 );

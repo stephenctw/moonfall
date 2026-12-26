@@ -1,4 +1,3 @@
-import { demo } from "./demo.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -65,10 +64,12 @@ async function independentSeats() {
       await p.goto(url);
       await p.getByLabel("Demo seat").selectOption({ index: i });
       if (i === 0) {
+        await p.getByLabel("Display name").fill("Former host");
         await p.getByPlaceholder("pine-hollow").fill(room);
         await button(p, "Create room").click();
       } else {
         await p.locator(".room").filter({ hasText: room }).click();
+        await p.getByLabel("Display name").fill("Guest " + i);
         await button(p, "Join room").click();
       }
       await p.getByText(i + 1 + "/6 ready", { exact: true }).waitFor();
@@ -89,6 +90,10 @@ async function independentSeats() {
     await replacement.goto(url);
     await replacement.getByLabel("Demo seat").selectOption({ index: 0 });
     await replacement.locator(".room").filter({ hasText: room }).click();
+    await replacement.getByLabel("Display name").fill("guest 1");
+    await button(replacement, "Join room").click();
+    await replacement.getByText(/name is already taken/).waitFor();
+    await replacement.getByLabel("Display name").fill("小月");
     await button(replacement, "Join room").click();
     await button(successor, "Start registration").waitFor();
     assert.deepEqual(writes, []);
@@ -108,6 +113,13 @@ async function independentSeats() {
     const state = await (
       await successor.request.post(url + "/inspect", { data: { game: room } })
     ).json();
+    for (const p of [successor, ...others, replacement]) {
+      const roster = await p.locator(".seat h3").allTextContents();
+      assert.ok(roster.some((n) => n.includes("小月")));
+      assert.ok(roster.some((n) => n.includes("Guest 1")));
+      assert.ok(!roster.some((n) => n.includes("Former host")));
+    }
+    assert.ok(!JSON.stringify(writes).includes("小月"));
     assert.equal(state.phase, "night");
     assert.equal(new Set(Object.values(state.keys)).size, 6);
     assert.equal(new Set(state.confirmed).size, 5);
@@ -150,7 +162,7 @@ async function independentSeats() {
       address(victim),
     );
     await button(host, "Announce victim").click();
-    await button(seats[victim], "Reveal role").click();
+
     await Promise.all(
       living
         .filter((i) => i !== victim)
@@ -159,7 +171,7 @@ async function independentSeats() {
           await button(seats[i], "Cast public vote").click();
         }),
     );
-    await button(seats[wolf], "Reveal role").click();
+
     await button(host, "Run verification").click();
     await Promise.all(
       living.map((i) =>
@@ -206,9 +218,30 @@ async function match(scenario) {
     assert(response.ok());
     return response.json();
   }
-  const reveal = async (i) => {
-    await seat(i);
-    await click("Reveal role");
+  const checkVictory = async (i) => {
+    await seat(moderator);
+    await page.waitForFunction(async (id) => {
+      const response = await fetch("/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game: id }),
+      });
+      return (await response.json()).phase !== "check";
+    }, room);
+    const game = await inspect();
+    assert.equal(game.victim, address(i));
+    assert.equal(game.history.at(-1).action, "check");
+    assert.equal(game.history.at(-1).actor, address(moderator));
+    assert.ok(!game.history.some((e) => e.action === "reveal"));
+    assert.equal(game.result.roles, undefined);
+    assert.equal(game.revealed, undefined);
+    assert.equal(
+      await page
+        .locator(".seat.fallen")
+        .filter({ hasText: /Villager|Werewolf/ })
+        .count(),
+      0,
+    );
   };
   async function checkLayout(screen) {
     for (const [width, height] of [
@@ -306,7 +339,7 @@ async function match(scenario) {
     if (announced !== target) await select(announced);
     await click("Announce victim");
     assert.equal((await inspect()).victim, address(announced));
-    await reveal(announced);
+    await checkVictory(announced);
   };
   try {
     await page.goto(url);
@@ -486,7 +519,7 @@ async function match(scenario) {
       for (let i = 0; i < 4; i++) {
         await ballot(alive, [wolf, b, wolf, b]);
         const runoff = await inspect();
-        assert.equal(runoff.phase, i === 3 ? "reveal" : "vote");
+        assert.equal(runoff.phase, i === 3 ? "check" : "vote");
         assert.equal(runoff.revotes, Math.min(i + 1, 3));
         assert.deepEqual(runoff.votes, {});
         if (i < 3) {
@@ -505,7 +538,7 @@ async function match(scenario) {
         .getByText(/Tie-break draw/)
         .first()
         .waitFor();
-      await reveal(selected);
+      await checkVictory(selected);
       expectedWinner = selected === wolf ? "village" : "wolf";
       if (selected !== wolf) await night([wolf, c, d], wolf, c);
     } else if (scenario === "wolf") {
@@ -520,14 +553,14 @@ async function match(scenario) {
         [address(wolf), address(b)].sort(),
       );
       await ballot(alive, [b, b, b, wolf]);
-      await reveal(b);
+      await checkVictory(b);
       await night([wolf, c, d], wolf, c);
     } else {
       await ballot(
         alive,
         alive.map(() => wolf),
       );
-      await reveal(wolf);
+      await checkVictory(wolf);
     }
     await seat(moderator);
     await click("Run verification");
@@ -604,7 +637,6 @@ try {
   for (const scenario of ["village", "dishonest", "wolf", "deadlock"])
     await match(scenario);
   await independentSeats();
-  await demo(browser, url);
 } finally {
   await browser.close();
 }

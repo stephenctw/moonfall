@@ -8,7 +8,6 @@ from pathlib import Path
 
 from application.backend.registry import Registry
 from application.backend.rewards import INITIAL
-from infrastructure.demo import simulate
 from infrastructure.validation import require
 
 
@@ -49,6 +48,11 @@ class PracticeRegistry(Registry):
                 self.legacy = cmd["action"] == "create" and isinstance(
                     cmd.get("value"), str
                 )
+                # Only the historical turns that actually published player keys
+                # may replay the old action. New turns use moderator checks.
+                if cmd["action"] == "reveal":
+                    game = self.games[cmd["game"]]
+                    game.legacy_reveals = game.turn
                 super().advance(actor, cmd, stamp)
                 if cmd["action"] == "create":
                     self.games[cmd["game"]].legacy_ties = (
@@ -153,10 +157,8 @@ class Handler(SimpleHTTPRequestHandler):
                 self.headers.get("Host") in {f"localhost:{port}", f"127.0.0.1:{port}"}
             )
             n = int(self.headers["Content-Length"])
-            require(0 < n <= (131072 if self.path == "/demo" else 8192))
+            require(0 < n <= 8192)
             body = json.loads(self.rfile.read(n))
-            if self.path == "/demo":
-                return self.reply(simulate(body))
             if self.path == "/inspect":
                 return self.reply(
                     {

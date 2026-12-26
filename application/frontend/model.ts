@@ -65,10 +65,10 @@ export type Game = {
   revotes: number;
   candidates: string[];
   victim: string;
-  revealed: MapText;
   challenges: string[];
   history: {
     time: number;
+    eliminated?: string;
     index?: number;
     turn: number;
     actor: string;

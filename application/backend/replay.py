@@ -6,6 +6,7 @@ from infrastructure.validation import require
 
 from .crypto import decrypt, drawn_wolf, private
 from .game import Game, Phase
+from .rules import winning_side
 
 
 def replay_start(game):
@@ -14,6 +15,7 @@ def replay_start(game):
         game.id, "" if game.draw_commits else game.moderator, game.stake, game.fee
     )
     replay.legacy_ties = game.legacy_ties
+    replay.legacy_reveals = game.legacy_reveals
     replay.transition(Phase.LOBBY, game.history[0]["time"])
     return replay
 
@@ -76,6 +78,18 @@ def verify(game, secret):
                         "turn": replay.turn,
                     }
                 )
+        if action == "check":
+            ended = bool(winning_side(replay.alive, roles))
+            if ended != (value == "finish"):
+                violations.append(
+                    {
+                        "actor": mod,
+                        "reason": "Continued after victory"
+                        if ended
+                        else "Premature finish",
+                        "turn": replay.turn,
+                    }
+                )
         if action == "kill":
             if expected and expected != value:
                 violations.append(
@@ -89,6 +103,11 @@ def verify(game, secret):
                 )
             expected = None
         replay.play(actor, action, value, event["time"])
+        require(
+            event.get("eliminated")
+            == (replay.victim if replay.phase == Phase.CHECK else None),
+            "Elimination differs from replay",
+        )
 
     # Challenges arrive after closing. Compare only the state produced by gameplay.
     def gameplay(state):
@@ -111,9 +130,9 @@ def verify(game, secret):
         replay.phase == Phase.AUDIT and gameplay(replay) == gameplay(game),
         "State differs from replay",
     )
-    winner = "wolf" if any(roles[p] == "W" for p in replay.alive) else "village"
+    winner = winning_side(replay.alive, roles)
     if not violations and not replay.interruption:
-        require(winner == game.winner, "Winner differs from replay")
+        require(winner, "No verified winner")
     report = dict(replay.interruption)
     if violations:
         # A corrupt deal makes player orders and missing confirmations unreliable.

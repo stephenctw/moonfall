@@ -48,7 +48,7 @@ export function Enrollment({
               </label>
               <p>
                 {enabled
-                  ? "MetaMask registers a temporary key in this tab for this game. It signs role setup, moves, votes, reveals and audits using local test gas. You choose your actions. Reload to stop using it or revoke in MetaMask."
+                  ? "MetaMask registers a temporary key in this tab for this game. It signs role setup, moves, votes, victory checks and audits using local test gas. You choose your actions. Reload to stop using it or revoke in MetaMask."
                   : "Approve each transaction in MetaMask. You can choose again next game."}
               </p>
               <p>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { draw, deal } from "./crypto";
+import { draw, deal, victoryCheck } from "./crypto";
 import { type Game } from "./model";
 import { app } from "../../infrastructure/deployment/deployment";
 import { sessionFor } from "../../infrastructure/sessions/signers";
@@ -16,7 +16,7 @@ export function RoleSetup({
   g: Game;
   who: string;
   busy: boolean;
-  action: "draw" | "deal" | "confirm";
+  action: "draw" | "deal" | "confirm" | "check";
   play: (action: string, value?: unknown) => Promise<boolean>;
 }) {
   const key = ["moonfall-setup", app, g.id, g.keys[who], g.turn, action].join(
@@ -34,7 +34,9 @@ export function RoleSetup({
         ? draw(g, who)
         : action === "deal"
           ? deal(g)
-          : undefined,
+          : action === "check"
+            ? victoryCheck(g)
+            : undefined,
     );
     change(ok ? "pending" : "retry");
   }
@@ -53,7 +55,9 @@ export function RoleSetup({
       ? "draw opening"
       : action === "deal"
         ? "role assignment"
-        : "role confirmation";
+        : action === "check"
+          ? "victory check"
+          : "role confirmation";
   if (state === "retry")
     return (
       <>

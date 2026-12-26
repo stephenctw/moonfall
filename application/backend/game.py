@@ -50,8 +50,7 @@ class Game:
     candidates: list = field(default_factory=list)
     victim: str = ""
     eliminated_at: Phase | None = None
-    revealed: dict = field(default_factory=dict)
-    winner: str = ""
+    legacy_reveals: int = 0
     history: list = field(default_factory=list)
     result: dict = field(default_factory=dict)
     challenges: list = field(default_factory=list)
@@ -69,7 +68,7 @@ class Game:
 
     def transition(self, phase, now):
         # Never put a new ballot at risk when the round cannot fit a
-        # meaningful response window. An elimination still needs its reveal.
+        # meaningful response window. An elimination still needs a victory check.
         if (
             phase == Phase.VOTE
             and self.round_deadline
@@ -90,7 +89,7 @@ class Game:
         self.due = now + ACTION_SECONDS[phase]
         self.deadline = self.due + (0 if phase == Phase.LOBBY else GRACE)
         if (
-            phase != Phase.REVEAL
+            phase != Phase.CHECK
             and self.round_deadline
             and self.round_deadline < self.deadline
         ):
@@ -103,8 +102,10 @@ class Game:
         match self.phase:
             case Phase.DEAL | Phase.RESOLVE | Phase.AUDIT:
                 return [self.moderator]
-            case Phase.REVEAL:
-                return [self.victim]
+            case Phase.CHECK:
+                return [
+                    self.victim if self.turn <= self.legacy_reveals else self.moderator
+                ]
             case Phase.DRAW:
                 submitted = self.seeds
             case Phase.CONFIRM:
@@ -147,7 +148,7 @@ class Game:
         self.alive.remove(target)
         self.eliminated_at = self.phase
         self.victim = target
-        self.transition(Phase.REVEAL, now)
+        self.transition(Phase.CHECK, now)
 
     def count_votes(self, now):
         counts = {p: list(self.votes.values()).count(p) for p in self.candidates}
@@ -256,18 +257,25 @@ class Game:
                 self.votes[actor] = value
                 if len(self.votes) == len(self.alive):
                     self.count_votes(now)
-            case Phase.REVEAL, "reveal":
-                require(actor == self.victim)
-                key = private(value, self.keys[actor])
-                role = decrypt(
-                    key,
-                    self.keys[self.moderator],
-                    f"{self.id}:role:{actor}",
-                    self.roles[actor],
-                )
-                self.revealed[actor] = role
-                if role != "V" or len(self.alive) <= 2:
-                    self.winner = {"W": "village", "V": "wolf"}.get(role, "")
+            case Phase.CHECK, "check" | "reveal":
+                if self.turn <= self.legacy_reveals:
+                    # Replay pre-upgrade practice transcripts only.
+                    require(action == "reveal" and actor == self.victim)
+                    key = private(value, self.keys[actor])
+                    role = decrypt(
+                        key,
+                        self.keys[self.moderator],
+                        f"{self.id}:role:{actor}",
+                        self.roles[actor],
+                    )
+                    finish = role != "V" or len(self.alive) <= 2
+                else:
+                    require(
+                        action == "check" and mod and value in ("continue", "finish")
+                    )
+                    finish = value == "finish"
+                    require(finish or len(self.alive) > 2, "Game must end at parity")
+                if finish:
                     self.transition(Phase.AUDIT, now)
                 elif self.eliminated_at == Phase.RESOLVE:
                     self.revotes = 0

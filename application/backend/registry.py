@@ -224,6 +224,7 @@ class Registry:
                     {
                         "actor": actor,
                         "action": action,
+                        **({"eliminated": g.victim} if g.phase == Phase.CHECK else {}),
                         "turn": cmd["turn"],
                         "value": value,
                         "time": now,

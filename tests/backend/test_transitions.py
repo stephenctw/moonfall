@@ -37,8 +37,8 @@ class BallotTest(MatchCase):
                     self.assertEqual(self.game.pending, voters)
                     self.assertEqual(self.game.alive, voters)
                 else:
-                    self.assertEqual(self.game.phase, "reveal")
-                    self.assertEqual(self.game.pending, leaders)
+                    self.assertEqual(self.game.phase, "check")
+                    self.assertEqual(self.game.pending, [mod])
                     self.assertEqual(set(self.game.alive), set(voters) - set(leaders))
 
     def test_every_four_player_ballot(self):
@@ -89,10 +89,10 @@ class BallotTest(MatchCase):
             for _ in range(4):
                 for p in sorted(self.game.alive, reverse=reverse):
                     self.send(p, "vote", wolf if p in (wolf, c) else b)
-            self.assertEqual(self.game.phase, "reveal")
+            self.assertEqual(self.game.phase, "check")
             victim = self.game.victim
             selected.add(victim)
-            self.send(victim, "reveal", self.key(victim))
+            self.check()
             if victim != wolf:
                 self.night(c)
             result = self.audit()
@@ -220,7 +220,7 @@ class GuardTest(MatchCase):
         self.reject(mod, "kill", b)
         self.reject(mod, "reveal", self.key(a))
         self.reject(a, "reveal", self.key(b))
-        self.send(a, "reveal", self.key(a))
+        self.check()
         for p in [mod, outsider, a]:
             self.reject(p, "vote", wolf)
             self.reject(wolf, "vote", p)

@@ -132,12 +132,16 @@ class MatchCase(unittest.TestCase):
     def night(self, target, actual=None):
         self.orders(target)
         self.send(self.players[0], "kill", actual or target)
-        self.send(actual or target, "reveal", self.key(actual or target))
+        self.check()
+
+    def check(self, now=10):
+        finish = self.players[1] not in self.game.alive or len(self.game.alive) <= 2
+        self.send(self.players[0], "check", "finish" if finish else "continue", now=now)
 
     def vote(self, target):
         for p in self.game.alive:
             self.send(p, "vote", target)
-        self.send(target, "reveal", self.key(target))
+        self.check()
 
     def audit(self):
         moderator = self.players[0]

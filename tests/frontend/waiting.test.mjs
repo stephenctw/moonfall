@@ -37,6 +37,7 @@ function setup(t, registered = async (id) => id === "used") {
         const revision = rooms[0]?.revision ?? "new";
         const req = {
           action,
+          nickname: "Player" + who.slice(-10),
           id: "village",
           who,
           stake: 2500,
@@ -55,6 +56,7 @@ function setup(t, registered = async (id) => id === "used") {
               req.stake,
               req.fee,
               req.revision,
+              req.signedName ?? req.nickname,
               nonce,
             ].join(" / "),
           });
@@ -198,3 +200,23 @@ for (const accepted of [true, false]) {
     },
   );
 }
+
+test("reservations bind names, reject duplicates and release them on leave", async (t) => {
+  const connect = setup(t),
+    a = connect(),
+    b = connect();
+  assert.equal(await a.send("create", { nickname: "" }), false);
+  assert.equal(
+    await a.send("create", { nickname: "Nova", signedName: "Vega" }),
+    false,
+  );
+  assert.ok(await a.send("create", { nickname: "Nova" }));
+  assert.equal(await b.send("join", { nickname: "nova" }), false);
+  assert.ok(await b.send("join", { nickname: "小月" }));
+  assert.deepEqual(a.room().names, { [a.who]: "Nova", [b.who]: "小月" });
+  assert.ok(await b.send("leave"));
+  assert.deepEqual(a.room().names, { [a.who]: "Nova" });
+  assert.ok(await b.send("join", { nickname: "小月" }));
+  b.close();
+  assert.deepEqual(a.room().names, { [a.who]: "Nova" });
+});

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "scripts": {
     "build": "tsc --noEmit && vite build application/frontend",
-    "test": "node tests/frontend/browser.mjs"
+    "test": "./start test"
   },
   "dependencies": {
     "react": "19.3.1",

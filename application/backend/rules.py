@@ -15,7 +15,7 @@ class Phase(StrEnum):
     NIGHT = auto()
     RESOLVE = auto()
     VOTE = auto()
-    REVEAL = auto()
+    CHECK = auto()
     AUDIT = auto()
     CLOSED = auto()
 
@@ -33,7 +33,7 @@ ACTION_SECONDS = {
     Phase.NIGHT: 120,
     Phase.RESOLVE: 120,
     Phase.VOTE: 180,
-    Phase.REVEAL: 120,
+    Phase.CHECK: 120,
     Phase.AUDIT: 300,
 }
 
@@ -42,3 +42,11 @@ ACTION_SECONDS = {
 SESSION_ACTIONS = frozenset(
     json.loads((Path(__file__).parents[1] / "session-actions.json").read_text())
 )
+
+
+def winning_side(alive, roles):
+    """Only the final verifier can evaluate the actual surviving factions."""
+    wolves = sum(roles[p] == "W" for p in alive)
+    if not wolves:
+        return "village"
+    return "wolf" if wolves >= len(alive) - wolves else ""

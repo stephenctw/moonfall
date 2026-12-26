@@ -5,6 +5,6 @@
   "move",
   "kill",
   "vote",
-  "reveal",
+  "check",
   "audit"
 ]

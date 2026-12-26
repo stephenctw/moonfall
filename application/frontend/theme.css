@@ -1090,3 +1090,70 @@ select:focus-visible {
     }
   }
 }
+.demo-board {
+  min-width: 0;
+}
+.demo-chat {
+  margin-top: 18px;
+}
+.discussion {
+  max-height: 235px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-color: #53637b transparent;
+  padding-right: 6px;
+}
+.discussion p {
+  margin: 10px 0;
+  line-height: 1.55;
+  color: #d5e0ef;
+}
+.discussion b {
+  color: #ffcb86;
+  margin-right: 5px;
+}
+.discussion small {
+  display: block;
+  margin-top: 12px;
+  color: #93c9cb;
+}
+.demo-chat form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.demo-chat form button {
+  width: auto;
+}
+.demo-chat form :is(button, input) {
+  margin: 0;
+}
+@media (max-width: 740px) {
+  .demo-board {
+    grid-row: 1;
+  }
+  .demo-chat {
+    padding: 16px;
+  }
+  .discussion {
+    max-height: 152px;
+  }
+}
+.player-names {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  border: 1px solid #415369;
+  border-radius: 18px;
+  background: #151f2d;
+}
+.player-names label {
+  display: block;
+  margin: 1rem 0;
+}
+.seat h3,
+.timeline b,
+.demo td:first-child,
+.discussion b {
+  overflow-wrap: anywhere;
+}

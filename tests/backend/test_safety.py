@@ -13,14 +13,14 @@ class SafetyTests(MatchCase):
                 p, "move", self.box(p, "move:1", "1" if p == wolf else "-"), now=154
             )
         self.submit(mod, "kill", a, now=298)
-        self.submit(a, "reveal", self.key(a), now=442)
+        self.submit(mod, "check", "continue", now=442)
         for p in self.game.alive:
             self.submit(p, "vote", p if tied else b, now=598)
 
-    def test_last_slot_reveal_can_finish_after_round(self):
+    def test_last_slot_check_can_finish_after_round(self):
         self.late_ballot(False)
         self.assertEqual(self.game.deadline, 748)
-        self.submit(b, "reveal", self.key(b), now=622)
+        self.submit(mod, "check", "continue", now=622)
         self.assertEqual(self.game.round_deadline, 1222)
         self.assertEqual(self.game.phase, "night")
 
@@ -33,31 +33,31 @@ class SafetyTests(MatchCase):
         self.assertEqual(self.game.deadline, 610)
         for p in self.game.alive:
             self.submit(p, "vote", wolf, now=521)
-        self.submit(wolf, "reveal", self.key(wolf), now=522)
+        self.submit(mod, "check", "finish", now=522)
         self.submit(mod, "audit", self.key(mod), now=523)
         self.assertEqual(self.game.result["winner"], "village")
         self.submit(c, "challenge", now=524)
 
-    def test_short_runoff_draws_among_leaders_with_full_reveal_time(self):
+    def test_short_runoff_draws_among_leaders_with_full_check_time(self):
         self.late_ballot(True)
         self.assertEqual(self.game.phase, "vote")
         self.assertEqual(self.game.deadline, 688)
         left, right, _ = self.game.candidates
         for i, p in enumerate(self.game.alive):
             self.submit(p, "vote", left if i < 2 else right, now=610)
-        self.assertEqual(self.game.phase, "reveal")
+        self.assertEqual(self.game.phase, "check")
         self.assertEqual(self.game.deadline, 760)
         self.assertEqual(self.game.tiebreak["selected"], self.game.victim)
-        self.assertEqual(self.game.pending, [self.game.victim])
+        self.assertEqual(self.game.pending, [mod])
         self.submit(b, "timeout", now=760)
         self.submit(mod, "audit", self.key(mod), now=761)
-        self.assertEqual(self.game.result["penalties"], {self.game.victim: 2500})
+        self.assertEqual(self.game.result["penalties"], {mod: 2500})
         self.submit(b, "challenge", now=762)
 
     def test_independent_absence_and_invalid_sleep(self):
         self.orders(a, {b: "1"})
         self.send(mod, "kill", a)
-        self.send(a, "reveal", self.key(a))
+        self.check()
         for p in self.game.alive:
             if p != c:
                 self.submit(p, "vote", wolf)

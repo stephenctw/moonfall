@@ -1,4 +1,5 @@
-import { demos } from "../../infrastructure/networking/players";
+import { discuss, type Discussion } from "./discussion";
+import { seatNames } from "../../infrastructure/networking/names";
 import {
   deal,
   draw,
@@ -9,13 +10,24 @@ import {
   seats,
   temporaryKeys,
   huntOrder,
+  victoryCheck,
 } from "./crypto";
-import type { Command, Game } from "./model";
+import type { Game } from "./model";
 
-export const standalone = import.meta.env.MODE === "showcase";
+import {
+  localAccounts,
+  submitMoves,
+  type Move as Input,
+} from "../../infrastructure/cartesi/devnet";
 export type Mode = "solo" | "duo" | "watch" | "cheat" | "wrongVillager";
-type Input = { actor: string; command: Command };
-export type Snapshot = { game: Game; outputs: unknown[]; inputs: Input[] };
+
+export type Snapshot = {
+  names: Record<string, string>;
+  discussion?: Discussion;
+  game: Game;
+  outputs: unknown[];
+  inputs: Input[];
+};
 
 function choose(players: string[], actor: string) {
   const others = players.filter((p) => p !== actor);
@@ -27,8 +39,12 @@ export function humanSeats(g: Game, mode: Mode) {
 }
 
 export function decision(g: Game, mode: Mode) {
-  if (g.phase === "night" || g.phase === "vote")
-    return humanSeats(g, mode).find((p) => g.pending.includes(p));
+  if (g.phase === "night" || g.phase === "vote") {
+    const humans = humanSeats(g, mode);
+    // Independent bots must finish their own turns before a human can time out.
+    if (!g.pending.some((p) => !humans.includes(p)))
+      return humans.find((p) => g.pending.includes(p));
+  }
 }
 
 // A seat decrypts only its own role. The moderator resolves encrypted orders.
@@ -71,8 +87,10 @@ async function action(
       return ["kill", order.target];
     }
     case "vote":
-      return ["vote", target ?? choose(g.candidates, actor)];
-    case "reveal":
+      if (!target) throw Error("Missing ballot choice");
+      return ["vote", target];
+    case "check":
+      return ["check", await victoryCheck(g)];
     case "audit":
       return [g.phase, reveal(g, actor)];
     case "closed":
@@ -82,31 +100,53 @@ async function action(
   }
 }
 
-export function practice(mode: Mode) {
-  const id = "demo-" + crypto.randomUUID().slice(0, 18);
+export function practice(
+  mode: Mode,
+  chosen: string[],
+  progress: (message: string) => void,
+) {
+  const id = "bot-" + crypto.randomUUID().slice(0, 18);
   const clear = temporaryKeys(id);
-  const worker = standalone
-    ? new Worker(new URL("runtime/worker.js", document.baseURI))
-    : null;
   const controller = new AbortController();
-  async function run(inputs: Input[]): Promise<Snapshot> {
-    controller.signal.throwIfAborted();
-    const result = worker
-      ? await new Promise<Snapshot & { error?: string }>((resolve, reject) => {
-          worker.onmessage = (e) => resolve(e.data);
-          worker.onerror = (e) => reject(Error(e.message));
-          worker.postMessage(inputs);
-        })
-      : await (
-          await fetch("/demo", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(inputs),
-            signal: controller.signal,
-          })
-        ).json();
-    if (result.error) throw Error(result.error);
-    return { ...result, inputs };
+  let discussion: Discussion | undefined;
+  async function run(batch: Input[], previous?: Snapshot): Promise<Snapshot> {
+    const result = await submitMoves(
+      batch,
+      previous?.game,
+      controller.signal,
+      progress,
+    );
+    progress("");
+    const g: Game = result.game;
+    const players = Object.keys(g.keys);
+    const names = g.moderator
+      ? seatNames(players, humanSeats(g, mode), chosen)
+      : Object.fromEntries(players.map((p, i) => [p, "Seat " + (i + 1)]));
+    if (g.phase === "vote" && discussion?.turn !== g.turn) {
+      const { alive, candidates, turn, revotes, victim } = g;
+      const previous: Record<string, string> = {};
+      for (const event of g.history) {
+        if (
+          event.action === "vote" &&
+          event.turn === turn - 1 &&
+          typeof event.value === "string"
+        )
+          previous[event.actor] = event.value;
+      }
+      discussion = discuss(
+        { alive, candidates, turn, revotes, victim },
+        humanSeats(g, mode),
+        previous,
+        (p) => names[p],
+      );
+    }
+    return {
+      game: g,
+      names,
+      inputs: [...(previous?.inputs ?? []), ...result.inputs],
+      outputs: [...(previous?.outputs ?? []), ...result.outputs],
+      discussion,
+    };
   }
   function input(
     actor: string,
@@ -130,10 +170,11 @@ export function practice(mode: Mode) {
   return {
     dispose() {
       controller.abort();
-      worker?.terminate();
+
       clear();
     },
     async start() {
+      const demos = await localAccounts();
       return run(
         await Promise.all(
           demos.map(async (p, i) =>
@@ -142,17 +183,33 @@ export function practice(mode: Mode) {
         ),
       );
     },
-    async next({ game: g, inputs }: Snapshot, target?: string) {
+    async next(previous: Snapshot, target?: string) {
+      const g = previous.game;
       const human = decision(g, mode);
       if (human && target === undefined) throw Error("Waiting for a player");
       const actors =
-        g.phase === "closed" ? [seats(g)[0]] : human ? [human] : g.pending;
+        g.phase === "closed"
+          ? [seats(g)[0]]
+          : human
+            ? [human]
+            : g.phase === "vote" || g.phase === "night"
+              ? g.pending.filter((p) => !humanSeats(g, mode).includes(p))
+              : g.pending;
       const batch = await Promise.all(
         actors.map(async (p) =>
-          input(p, g.turn, ...(await action(g, p, mode, target))),
+          input(
+            p,
+            g.turn,
+            ...(await action(
+              g,
+              p,
+              mode,
+              g.phase === "vote" && !human ? discussion?.choices[p] : target,
+            )),
+          ),
         ),
       );
-      return run([...inputs, ...batch]);
+      return run(batch, previous);
     },
   };
 }

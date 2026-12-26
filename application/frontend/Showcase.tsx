@@ -1,19 +1,30 @@
 import { useEffect, useState } from "react";
-import { name } from "../../infrastructure/networking/players";
+import {
+  cleanName,
+  nameHelp,
+  available,
+} from "../../infrastructure/networking/names";
+import {
+  PlayerNames,
+  usePlayerName,
+} from "../../infrastructure/networking/players";
 import {
   decision,
   humanSeats,
   practice,
-  standalone,
   type Mode,
   type Snapshot,
 } from "./bots";
+import { Deadline } from "./Deadline";
+import { consensus, inspect } from "../../infrastructure/cartesi/network";
+import { rpc } from "../../infrastructure/wallet/client";
 import { role } from "./crypto";
-import { Guide, Icon, Village } from "./Village";
+import { Village } from "./Village";
+import { DemoChat, useDiscussion } from "./DemoChat";
 import { Replay } from "./Review";
 import type { Game } from "./model";
 
-type Launch = (mode: Mode) => void;
+type Launch = (mode: Mode, names: string[]) => void;
 const titles: Record<Mode, string> = {
   solo: "Play solo",
   duo: "Pass and play",
@@ -35,21 +46,76 @@ const phases: Record<string, string> = {
   night: "Night falls",
   resolve: "The moderator opens the orders",
   vote: "Village vote",
-  reveal: "Revealing the fallen",
+  check: "Checking for victory",
   audit: "Verifying the match",
   closed: "Final report",
 };
 const labels: Record<string, string> = { W: "Werewolf", V: "Villager" };
 export function DemoMenu({ launch }: { launch: Launch }) {
+  const [setup, choose] = useState<"solo" | "duo">();
+  const [error, warn] = useState("");
+  if (setup)
+    return (
+      <section className="demo-menu">
+        <form
+          className="player-names"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const names = new FormData(event.currentTarget)
+              .getAll("player")
+              .map(cleanName);
+            if (names.some((n) => !n)) return warn(nameHelp);
+            if (!available(names[0], names.slice(1)))
+              return warn("Choose two different names.");
+            launch(setup, names);
+          }}
+        >
+          <small>{titles[setup]} · 2,500 mCTSI per seat</small>
+          {(setup === "solo"
+            ? ["Your name"]
+            : ["Player 1 name", "Player 2 name"]
+          ).map((label, i) => (
+            <label key={label}>
+              {label}
+              <input
+                required
+                name="player"
+                maxLength={20}
+                autoFocus={!i}
+                autoComplete="off"
+              />
+            </label>
+          ))}
+          {error && <p role="alert">{error}</p>}
+          <div className="bar">
+            <button type="submit">Start match</button>
+            <button
+              type="button"
+              onClick={() => {
+                choose(undefined);
+                warn("");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </section>
+    );
   const choice = (mode: Mode) => (
-    <button key={mode} onClick={() => launch(mode)}>
+    <button
+      key={mode}
+      onClick={() =>
+        mode === "solo" || mode === "duo" ? choose(mode) : launch(mode, [])
+      }
+    >
       {titles[mode]}
       <span>{prompts[mode]}</span>
     </button>
   );
   return (
     <section className="demo-menu">
-      <small>Free practice · No wallet or fees</small>
+      <small>Play Devnet · No MetaMask needed</small>
       <div>
         {choice("solo")}
         {choice("duo")}
@@ -61,9 +127,8 @@ export function DemoMenu({ launch }: { launch: Launch }) {
         {choice("wrongVillager")}
       </div>
       <p>
-        Simulated CTSI only. The match clears when you leave.{" "}
-        {standalone &&
-          "The first game downloads the Python engine to this browser."}
+        Six local wallets sign automatically with mock CTSI. Keep this tab open
+        until settlement. Leaving discards your keys and can forfeit the stake.
       </p>
     </section>
   );
@@ -78,18 +143,27 @@ function Report({
   challenge: () => void;
   busy: boolean;
 }) {
+  const name = usePlayerName();
   const fault = g.result.violations?.[0];
   return (
     <>
       <h2>
-        {fault
-          ? "Moderator caught"
-          : g.result.winner === "village"
-            ? "Villagers win"
-            : g.result.winner === "wolf"
-              ? "Wolf wins"
-              : "Match interrupted"}
+        {g.result.status === "incomplete"
+          ? "Match interrupted"
+          : fault
+            ? "Moderator caught"
+            : g.result.winner === "village"
+              ? "Villagers win"
+              : g.result.winner === "wolf"
+                ? "Wolf wins"
+                : "Match interrupted"}
       </h2>
+      {g.result.missing && (
+        <p>
+          Time expired during {g.result.missing}. Missing seats ·{" "}
+          {g.result.pending?.map(name).join(", ")}
+        </p>
+      )}
       {fault?.expected && (
         <p>
           <strong>{fault.reason}</strong> · The wolf targeted{" "}
@@ -99,7 +173,7 @@ function Report({
           stake.
         </p>
       )}
-      <small>Simulated CTSI · {g.stake} per seat</small>
+      <small>mCTSI · {g.stake} per seat</small>
       <table>
         <thead>
           <tr>
@@ -133,7 +207,7 @@ function Report({
       )}
       <p>
         A player challenge reruns the game verifier. A PRT dispute between
-        validators happens separately on a live rollup.
+        validators runs separately.
       </p>
     </>
   );
@@ -141,22 +215,63 @@ function Report({
 
 function Match({
   mode,
+  chosen,
   restart,
   leave,
 }: {
   mode: Mode;
+  chosen: string[];
   restart: () => void;
   leave: () => void;
 }) {
-  const [session] = useState(() => practice(mode));
+  const [progress, update] = useState("");
+  const [session] = useState(() => practice(mode, chosen, update));
   const [snapshot, show] = useState<Snapshot>();
+  const [now, tick] = useState(0);
+  const [chain, status] = useState("");
   const [error, fail] = useState("");
   const [busy, wait] = useState(false);
   const [secret, unlock] = useState("");
   const [target, pick] = useState("");
+  const chat = useDiscussion(snapshot);
   const g = snapshot?.game;
-  const who = g && decision(g, mode);
+  const name = (p: string) => snapshot?.names[p] ?? p;
+  const expired = !!g && now >= g.deadline;
+  const who = g && !expired ? decision(g, mode) : undefined;
   const closed = g?.phase === "closed";
+  useEffect(() => {
+    if (!g || !snapshot || error) return;
+    let active = true;
+    async function poll(game: Game, current: Snapshot) {
+      try {
+        if (closed) {
+          const message = await consensus(game);
+          if (active) status(message);
+        } else {
+          const time = Number((await rpc.getBlock()).timestamp);
+          if (!active) return;
+          tick(time);
+          if (time >= game.deadline && !busy && !progress) {
+            const updated = await inspect(game.id, game);
+            if (
+              active &&
+              (updated.turn !== game.turn || updated.phase !== game.phase)
+            )
+              show({ ...current, game: updated });
+          }
+        }
+      } catch {
+        if (active && closed) status("Consensus unavailable");
+      }
+    }
+    const check = () => void poll(g, snapshot);
+    check();
+    const timer = setInterval(check, closed ? 10000 : 2000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [g, snapshot, closed, error, busy, progress]);
   useEffect(() => {
     let active = true;
     session
@@ -173,7 +288,8 @@ function Match({
     };
   }, [session]);
   useEffect(() => {
-    if (!snapshot || closed || who || error) return;
+    if (!snapshot || closed || expired || who || error || chat.talking || busy)
+      return;
     const timer = setTimeout(
       () =>
         session
@@ -183,7 +299,17 @@ function Match({
       mode === "cheat" || mode === "wrongVillager" ? 850 : 550,
     );
     return () => clearTimeout(timer);
-  }, [session, snapshot, closed, who, error, mode]);
+  }, [
+    session,
+    snapshot,
+    closed,
+    expired,
+    who,
+    error,
+    mode,
+    chat.talking,
+    busy,
+  ]);
   useEffect(() => {
     if (mode !== "solo" || !g || !who || secret) return;
     let active = true;
@@ -222,178 +348,198 @@ function Match({
       : [];
   const humans = g ? humanSeats(g, mode) : [];
   return (
-    <main className="demo">
-      <header>
-        <button className="back" onClick={leave}>
-          ← Back to lobby
-        </button>
-        <small>Free practice · Simulated CTSI</small>
-      </header>
-      {error ? (
-        <article>
-          <p role="alert">{error}</p>
-          <button onClick={restart}>Retry</button>
-        </article>
-      ) : !g ? (
-        <article role="status">
-          Preparing six seats and loading the Python game engine…
-        </article>
-      ) : (
-        <>
-          <div className="layout">
-            <Village
-              g={g}
-              who={who ?? (mode === "solo" ? humans[0] : "")}
-              options={options}
-              target={target}
-              pick={pick}
-              labels={labels}
-            />
-            <article id="turn-controls" key={g.phase}>
-              <small>
-                {g.round ? "Round " + g.round + " · " : ""}
-                {phases[g.phase]}
-              </small>
-              {closed ? (
-                <>
-                  <Report g={g} busy={busy} challenge={() => submit()} />
-                  <button className="quiet" onClick={restart}>
-                    Rematch
-                  </button>
-                </>
-              ) : who ? (
-                <>
-                  <h2>
-                    {mode === "duo"
-                      ? "Player " + (humans.indexOf(who) + 1) + " · "
-                      : ""}
-                    {name(who)}’s turn
-                  </h2>
-                  {busy ? (
-                    <p>Submitting move…</p>
-                  ) : !secret && mode === "solo" ? (
-                    <p>Reading your role…</p>
-                  ) : !secret ? (
+    <PlayerNames.Provider value={snapshot?.names ?? {}}>
+      <main className="demo">
+        <header>
+          <button className="back" onClick={leave}>
+            ← Back to lobby
+          </button>
+          <small>Anvil · Local mCTSI</small>
+        </header>
+        {error ? (
+          <article>
+            <p role="alert">{error}</p>
+            <button onClick={restart}>Retry</button>
+          </article>
+        ) : !g ? (
+          <article role="status">
+            {progress || "Checking six funded Anvil wallets…"}
+          </article>
+        ) : (
+          <>
+            <small role="status">
+              {progress ||
+                g.id +
+                  " · " +
+                  snapshot!.inputs.length +
+                  " InputBox transactions"}
+            </small>
+            {closed ? (
+              <p>{chain || "Checking Dave finality…"}</p>
+            ) : (
+              now > 0 && <Deadline g={g} who={who ?? ""} now={now} />
+            )}
+            <div className="layout">
+              <Village
+                g={g}
+                who={who ?? (mode === "solo" ? humans[0] : "")}
+                options={options}
+                target={target}
+                pick={pick}
+                labels={labels}
+              />
+              <div className="demo-board">
+                <article id="turn-controls" key={g.phase}>
+                  <small>
+                    {g.round ? "Round " + g.round + " · " : ""}
+                    {phases[g.phase]}
+                  </small>
+                  {chat.talking && !who && (
+                    <p>Hear the village out before the votes come in.</p>
+                  )}
+                  {closed ? (
                     <>
-                      <p>
-                        Pass the device to {name(who)} before opening the role.
-                      </p>
+                      <Report g={g} busy={busy} challenge={() => submit()} />
                       <button
                         disabled={busy}
-                        onClick={() =>
-                          role(g, who)
-                            .then(unlock)
-                            .catch((e) => fail(String(e)))
-                        }
+                        className="quiet"
+                        onClick={restart}
                       >
-                        Show my role
+                        Rematch
                       </button>
+                    </>
+                  ) : expired ? (
+                    <p>Waiting for the timeout keeper…</p>
+                  ) : who ? (
+                    <>
+                      <h2>
+                        {mode === "duo"
+                          ? "Player " + (humans.indexOf(who) + 1) + " · "
+                          : ""}
+                        {name(who)}’s turn
+                      </h2>
+                      {busy ? (
+                        <p>Submitting move…</p>
+                      ) : !secret && mode === "solo" ? (
+                        <p>Reading your role…</p>
+                      ) : !secret ? (
+                        <>
+                          <p>
+                            Pass the device to {name(who)} before opening the
+                            role.
+                          </p>
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              role(g, who)
+                                .then(unlock)
+                                .catch((e) => fail(String(e)))
+                            }
+                          >
+                            Show my role
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <strong>{labels[secret]}</strong>
+                          <p>
+                            {g.phase === "vote"
+                              ? "Who is the wolf? Your vote is public."
+                              : secret === "W"
+                                ? "Choose a living player to hunt."
+                                : "Sleep to submit your encrypted night order."}
+                          </p>
+                          {options.length > 0 && (
+                            <select
+                              aria-label="Target"
+                              value={target}
+                              onChange={(e) => pick(e.target.value)}
+                            >
+                              <option value="">Choose a player</option>
+                              {options.map((p) => (
+                                <option key={p} value={p}>
+                                  {name(p)}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          <button
+                            disabled={busy || (!!options.length && !target)}
+                            onClick={() => submit(target)}
+                          >
+                            {g.phase === "vote"
+                              ? "Cast public vote"
+                              : secret === "W"
+                                ? "Hunt"
+                                : "Sleep"}
+                          </button>
+                        </>
+                      )}
                     </>
                   ) : (
                     <>
-                      <strong>{labels[secret]}</strong>
-                      <p>
-                        {g.phase === "vote"
-                          ? "Who is the wolf? Your vote is public."
-                          : secret === "W"
-                            ? "Choose a living player to hunt."
-                            : "Sleep to submit your encrypted night order."}
-                      </p>
-                      {options.length > 0 && (
-                        <select
-                          aria-label="Target"
-                          value={target}
-                          onChange={(e) => pick(e.target.value)}
-                        >
-                          <option value="">Choose a player</option>
-                          {options.map((p) => (
-                            <option key={p} value={p}>
-                              {name(p)}
-                            </option>
-                          ))}
-                        </select>
+                      <h2 aria-live="polite">
+                        {g.phase === "check"
+                          ? name(g.victim) + " was eliminated"
+                          : phases[g.phase]}
+                      </h2>
+                      {mode === "wrongVillager" ? (
+                        <p>
+                          The moderator substitutes another villager on the
+                          first night. The game continues until replay checks
+                          the original order.
+                        </p>
+                      ) : mode === "cheat" ? (
+                        <p>
+                          The moderator names the wolf as the first victim.
+                          Replay checks the apparent village win.
+                        </p>
+                      ) : (
+                        <p>
+                          {humans.length && g.moderator
+                            ? "Human seats · " + humans.map(name).join(", ")
+                            : titles[mode]}{" "}
+                          · Computer players are taking their turns.
+                        </p>
                       )}
-                      <button
-                        disabled={busy || (!!options.length && !target)}
-                        onClick={() => submit(target)}
-                      >
-                        {g.phase === "vote"
-                          ? "Cast public vote"
-                          : secret === "W"
-                            ? "Hunt"
-                            : "Sleep"}
-                      </button>
                     </>
                   )}
-                </>
-              ) : (
-                <>
-                  <h2 aria-live="polite">
-                    {g.phase === "reveal"
-                      ? name(g.victim) + " was eliminated"
-                      : phases[g.phase]}
-                  </h2>
-                  {mode === "wrongVillager" ? (
-                    <p>
-                      The moderator substitutes another villager on the first
-                      night. The game continues until replay checks the original
-                      order.
-                    </p>
-                  ) : mode === "cheat" ? (
-                    <p>
-                      The moderator names the wolf as the first victim. Replay
-                      checks the apparent village win.
-                    </p>
-                  ) : (
-                    <p>
-                      {humans.length && g.moderator
-                        ? "Human seats · " + humans.map(name).join(", ")
-                        : titles[mode]}{" "}
-                      · Computer players are taking their turns.
-                    </p>
-                  )}
-                </>
-              )}
-            </article>
-          </div>
-          <Replay g={g} snapshot={snapshot} />
-        </>
-      )}
-    </main>
+                </article>
+                <DemoChat
+                  chat={chat}
+                  moderator={g.moderator}
+                  who={g.phase === "vote" && secret && !busy ? who : undefined}
+                />
+              </div>
+            </div>
+            <Replay g={g} snapshot={snapshot} chain={chain} />
+          </>
+        )}
+      </main>
+    </PlayerNames.Provider>
   );
 }
 
-export function DemoRoot({
+export default function Devnet({
   lobby: Lobby,
 }: {
-  lobby?: React.ComponentType<{ launch: Launch }>;
+  lobby: React.ComponentType<{ menu?: React.ReactNode }>;
 }) {
-  const [mode, launch] = useState<Mode>();
+  const [match, setMatch] = useState<{ mode: Mode; names: string[] }>();
   const [round, change] = useState(0);
-  if (mode)
+  if (match)
     return (
       <Match
         key={round}
-        mode={mode}
+        mode={match.mode}
+        chosen={match.names}
         restart={() => change(round + 1)}
-        leave={() => launch(undefined)}
+        leave={() => setMatch(undefined)}
       />
     );
-  if (Lobby) return <Lobby launch={launch} />;
   return (
-    <main>
-      <header>
-        <strong>
-          <Icon id="moon" /> Moonfall
-        </strong>
-        <Guide demo />
-      </header>
-      <section className="hero">
-        <small>Werewolf · Six seats</small>
-        <h1>Find the wolf.</h1>
-        <p>Four villagers. One wolf. One moderator.</p>
-      </section>
-      <DemoMenu launch={launch} />
-    </main>
+    <Lobby
+      menu={<DemoMenu launch={(mode, names) => setMatch({ mode, names })} />}
+    />
   );
 }

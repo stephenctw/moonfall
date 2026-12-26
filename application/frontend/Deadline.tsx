@@ -87,7 +87,7 @@ export function Deadline({
         <time dateTime={end.toISOString()}>
           Deadline · {end.toLocaleTimeString()}
         </time>
-        {g.round_deadline > 0 && g.phase !== "reveal" && (
+        {g.round_deadline > 0 && g.phase !== "check" && (
           <span>Round · {duration(g.round_deadline - now)}</span>
         )}
       </div>
