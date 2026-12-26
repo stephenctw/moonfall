@@ -8,6 +8,7 @@ from pathlib import Path
 
 from application.backend.registry import Registry
 from application.backend.rewards import INITIAL
+from infrastructure.demo import simulate
 from infrastructure.validation import require
 
 
@@ -49,6 +50,10 @@ class PracticeRegistry(Registry):
                     cmd.get("value"), str
                 )
                 super().advance(actor, cmd, stamp)
+                if cmd["action"] == "create":
+                    self.games[cmd["game"]].legacy_ties = (
+                        cmd.get("ballot_rules", 1) == 1
+                    )
                 self.legacy = False
 
     def initial_moderator(self, actor):
@@ -87,6 +92,8 @@ class PracticeRegistry(Registry):
     def advance(self, actor, cmd, now):
         if cmd["action"] == "settle":
             return self.settle(cmd["game"])
+        if cmd["action"] == "create":
+            cmd = {**cmd, "ballot_rules": 2}
         with self.db:
             self.db.execute(
                 "INSERT INTO inputs VALUES (?,?,?)", (actor, json.dumps(cmd), now)
@@ -146,8 +153,10 @@ class Handler(SimpleHTTPRequestHandler):
                 self.headers.get("Host") in {f"localhost:{port}", f"127.0.0.1:{port}"}
             )
             n = int(self.headers["Content-Length"])
-            require(0 < n <= 8192)
+            require(0 < n <= (131072 if self.path == "/demo" else 8192))
             body = json.loads(self.rfile.read(n))
+            if self.path == "/demo":
+                return self.reply(simulate(body))
             if self.path == "/inspect":
                 return self.reply(
                     {

@@ -1,3 +1,5 @@
+import { DemoMenu, DemoRoot } from "./Showcase";
+import type { Mode } from "./bots";
 import { Guide, Icon } from "./Village";
 import { Alerts } from "./Alerts";
 import { Transactions } from "../../infrastructure/wallet/Transactions";
@@ -34,7 +36,7 @@ function nextSeat(game: Game) {
   if (game.phase === "lobby") return demos.find((p) => !game.keys[p]);
   return game.pending[0];
 }
-function App() {
+function App({ launch }: { launch: (mode: Mode) => void }) {
   const waiting = useWaiting();
   const [who, choose] = useState(app ? "" : demos[0]),
     [id, open] = useState(""),
@@ -394,6 +396,7 @@ function App() {
             <p>Four villagers. One wolf. One moderator.</p>
             <Guide />
           </section>
+          {!app && <DemoMenu launch={launch} />}
           <div className="layout lobby">
             <section>
               {released && (
@@ -656,4 +659,6 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  app ? <App launch={() => {}} /> : <DemoRoot lobby={App} />,
+);

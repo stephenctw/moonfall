@@ -13,6 +13,7 @@ def replay_start(game):
     replay = Game(
         game.id, "" if game.draw_commits else game.moderator, game.stake, game.fee
     )
+    replay.legacy_ties = game.legacy_ties
     replay.transition(Phase.LOBBY, game.history[0]["time"])
     return replay
 

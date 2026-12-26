@@ -29,7 +29,7 @@ export function Icon({ id }: { id: keyof typeof icons }) {
   );
 }
 
-export function Guide() {
+export function Guide({ demo = false }: { demo?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -47,12 +47,25 @@ export function Guide() {
             ×
           </button>
         </div>
-        <h3>Gather six seats</h3>
-        <p>
-          Reserve or leave for free. Once all six are ready, the first seat
-          starts registration. Register each seat to enter the moderator draw.
-          In practice, use Switch to play each seat in turn.
-        </p>
+        {demo ? (
+          <>
+            <h3>Choose a free table</h3>
+            <p>
+              Play alone or share a screen with a friend. The computer fills
+              every remaining seat, including the moderator. Only open your own
+              role. You can also watch a match or catch a dishonest moderator.
+            </p>
+          </>
+        ) : (
+          <>
+            <h3>Gather six seats</h3>
+            <p>
+              Reserve or leave for free. Once all six are ready, the first seat
+              starts registration. Register each seat to enter the moderator
+              draw. In practice, use Switch to play each seat in turn.
+            </p>
+          </>
+        )}
         <h3>Night · Keep your role secret</h3>
         <p>
           Four villagers sleep. The wolf chooses a victim. Night actions are
@@ -61,9 +74,11 @@ export function Guide() {
         </p>
         <h3>Day · Find the wolf</h3>
         <p>
-          Discuss suspicions in village chat. Select a player, then confirm your
-          public vote. Votes are final. Ties trigger another vote among the tied
-          candidates.
+          {!demo && "Discuss suspicions in village chat. "} Select a player,
+          then confirm your public vote. Votes are final. Everyone votes again
+          for the tied leaders. A four-way tie draws three candidates. After
+          three revotes or when another revote cannot fit, a replayable draw
+          eliminates one remaining tied leader.
         </p>
         <h3>Winning and verification</h3>
         <p>
@@ -71,11 +86,18 @@ export function Guide() {
           parity. The moderator publishes evidence for replay. Players can
           challenge the result.
         </p>
-        <p>
-          The host earns 4% per registered seat in a full room. Missing a
-          required turn can cost your entire deposit. Winnings are provisional
-          until Dave finalizes the result.
-        </p>
+        {demo ? (
+          <p>
+            All amounts are simulated. Your game waits for you, and leaving
+            clears the match.
+          </p>
+        ) : (
+          <p>
+            The host earns 4% per registered seat in a full room. Missing a
+            required turn can cost your entire deposit. Winnings are provisional
+            until Dave finalizes the result.
+          </p>
+        )}
       </dialog>
     </>
   );
@@ -122,6 +144,16 @@ export function Village({
               : players.length + "/6 seated"}
         </small>
       </div>
+      {voting && g.revotes > 0 && (
+        <p role="status">
+          <strong>Revote {g.revotes}</strong> ·{" "}
+          {g.candidates.length === 3
+            ? "Four-way tie. Three names were drawn. "
+            : ""}
+          Everyone still alive votes again. Choose from{" "}
+          {g.candidates.map(name).join(", ")}.
+        </p>
+      )}
       <div className="seats">
         {players.map((p, i) => {
           const role = g.result.roles?.[p] || g.revealed[p];

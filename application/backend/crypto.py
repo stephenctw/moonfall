@@ -63,3 +63,13 @@ def drawn_moderator(room, keys, seeds):
         fields.extend([actor, key, seeds[actor]])
     digest = hashlib.sha256(":".join(fields).encode()).digest()
     return list(keys)[int.from_bytes(digest, "big") % 6]
+
+
+def drawn_leader(game, purpose):
+    """Draw only from tied leaders, independent of vote and opening order."""
+    fields = ["moonfall-tie-v1", purpose, game.id, str(game.round)]
+    for actor in game.keys:
+        fields.extend([actor, game.seeds[actor]])
+    fields.extend(game.candidates)
+    digest = hashlib.sha256(":".join(fields).encode()).digest()
+    return game.candidates[int.from_bytes(digest, "big") % len(game.candidates)]

@@ -24,16 +24,35 @@ class SafetyTests(MatchCase):
         self.assertEqual(self.game.round_deadline, 1222)
         self.assertEqual(self.game.phase, "night")
 
-    def test_short_runoff_audits_without_absence_penalties(self):
+    def test_exactly_90_seconds_allows_another_revote(self):
+        self.night(a)
+        for now in [200, 400, 520]:
+            for p in self.game.alive:
+                self.submit(p, "vote", wolf if p in (wolf, b) else c, now=now)
+        self.assertEqual(self.game.revotes, 3)
+        self.assertEqual(self.game.deadline, 610)
+        for p in self.game.alive:
+            self.submit(p, "vote", wolf, now=521)
+        self.submit(wolf, "reveal", self.key(wolf), now=522)
+        self.submit(mod, "audit", self.key(mod), now=523)
+        self.assertEqual(self.game.result["winner"], "village")
+        self.submit(c, "challenge", now=524)
+
+    def test_short_runoff_draws_among_leaders_with_full_reveal_time(self):
         self.late_ballot(True)
-        self.assertEqual(self.game.phase, "audit")
-        self.submit(mod, "audit", self.key(mod), now=610)
-        self.assertEqual(self.game.result["missing"], "ballot window")
-        self.assertEqual(
-            self.game.result["payouts"],
-            {"deployer": 600, **dict.fromkeys(self.players, 2400)},
-        )
-        self.submit(b, "challenge", now=622)
+        self.assertEqual(self.game.phase, "vote")
+        self.assertEqual(self.game.deadline, 688)
+        left, right, _ = self.game.candidates
+        for i, p in enumerate(self.game.alive):
+            self.submit(p, "vote", left if i < 2 else right, now=610)
+        self.assertEqual(self.game.phase, "reveal")
+        self.assertEqual(self.game.deadline, 760)
+        self.assertEqual(self.game.tiebreak["selected"], self.game.victim)
+        self.assertEqual(self.game.pending, [self.game.victim])
+        self.submit(b, "timeout", now=760)
+        self.submit(mod, "audit", self.key(mod), now=761)
+        self.assertEqual(self.game.result["penalties"], {self.game.victim: 2500})
+        self.submit(b, "challenge", now=762)
 
     def test_independent_absence_and_invalid_sleep(self):
         self.orders(a, {b: "1"})

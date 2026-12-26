@@ -1,5 +1,5 @@
 import { type Game } from "./model";
-import { app } from "../../infrastructure/deployment/deployment";
+const app = import.meta.env.VITE_APP;
 const api = crypto.subtle,
   encoder = new TextEncoder();
 const hex = (bytes: ArrayBuffer) =>
@@ -11,11 +11,20 @@ const unpack = (s: string) =>
 const algorithm = { name: "ECDH", namedCurve: "P-256" };
 const storage = (id: string, who: string, pub: string) =>
   ["moonfall", app, id, who, pub].join("/");
+const temporary = new Map<string, Map<string, JsonWebKey>>();
+export function temporaryKeys(id: string) {
+  const keys = new Map<string, JsonWebKey>();
+  temporary.set(id, keys);
+  return () => temporary.delete(id);
+}
 export async function register(id: string, who: string, legacy = false) {
+  const keys = temporary.get(id);
   const pair = await api.generateKey(algorithm, true, ["deriveBits"]);
   const pub = hex(await api.exportKey("raw", pair.publicKey));
   const key = await api.exportKey("jwk", pair.privateKey);
-  localStorage.setItem(storage(id, who, pub), JSON.stringify({ pub, key }));
+  if (keys) keys.set(pub, key);
+  else
+    localStorage.setItem(storage(id, who, pub), JSON.stringify({ pub, key }));
   if (legacy) return pub;
   const seed = await hash("moonfall-seed-v1", id, who, key.d!);
   return { key: pub, commit: await hash("moonfall-commit-v1", id, who, seed) };
@@ -24,6 +33,12 @@ export function draw(g: Game, who: string) {
   return hash("moonfall-seed-v1", g.id, who, mine(g, who).d);
 }
 function mine(g: Game, who: string) {
+  const keys = temporary.get(g.id);
+  if (keys) {
+    const key = keys.get(g.keys[who]);
+    if (!key) throw Error("Missing practice key");
+    return key;
+  }
   const data = JSON.parse(
     localStorage.getItem(storage(g.id, who, g.keys[who])) || "{}",
   );
@@ -115,13 +130,17 @@ export async function deal(g: Game) {
 export const role = (g: Game, p: string) => exchange(g, p, p, "role");
 export const move = (g: Game, p: string, value: string) =>
   exchange(g, p, p, "move:" + g.round, value);
-export async function victim(g: Game) {
+export async function huntOrder(g: Game) {
   for (const p of g.alive) {
     if ((await exchange(g, g.moderator, p, "role")) === "W") {
       const value = await exchange(g, g.moderator, p, "move:" + g.round);
-      return seats(g)[Number(value)];
+      return { wolf: p, target: seats(g)[Number(value)] };
     }
   }
+}
+
+export async function victim(g: Game) {
+  return (await huntOrder(g))?.target;
 }
 
 async function hash(...parts: (string | number)[]) {

@@ -15,6 +15,35 @@ from tests.backend.test_rollups import request
 
 
 class CleanupTests(MatchCase):
+    def test_journal_preserves_old_and_new_tie_rules(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "practice.db"
+            self.state = PracticeRegistry(path)
+            self.start("old")
+            self.game.legacy_ties = True
+            with self.state.db:
+                self.state.db.execute(
+                    "UPDATE inputs SET body=json_remove(body, '$.ballot_rules')"
+                )
+            self.night(a)
+            for _ in range(4):
+                for p in self.game.alive:
+                    self.send(p, "vote", p)
+            self.assertEqual(self.game.result["status"], "incomplete")
+            self.start("new")
+            self.night(a)
+            for p in self.game.alive:
+                self.send(p, "vote", p)
+            expected = self.game.candidates
+            self.assertEqual(len(expected), 3)
+            self.state.db.close()
+            self.state = PracticeRegistry(path)
+            self.addCleanup(self.state.db.close)
+            self.assertEqual(self.game.candidates, expected)
+            self.room = "old"
+            self.send(c, "challenge")
+            self.assertEqual(self.game.result["status"], "incomplete")
+
     def test_practice_preserves_interleaved_game_and_reserved_id(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "practice.db"

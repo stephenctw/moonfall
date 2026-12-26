@@ -965,3 +965,128 @@ select:focus-visible {
     font-size: 28px;
   }
 }
+
+.demo-menu {
+  margin: 22px 0 32px;
+}
+.demo-menu > div,
+.timeline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.demo-menu button {
+  text-align: left;
+  padding: 16px;
+  line-height: 1.35;
+}
+.demo-menu > .cheating-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.demo-menu > div + small {
+  display: block;
+  margin-top: 16px;
+}
+.demo-menu .cheating-options button,
+.demo-menu button:not(:first-child) {
+  background: #1a2c40;
+  color: #fff5dc;
+  border: 1px solid #415369;
+}
+.demo-menu button:hover {
+  box-shadow: 0 0 0 2px #ffc374;
+}
+.demo-menu span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 5px;
+}
+.demo table {
+  width: 100%;
+  text-align: right;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.demo :is(td, th):first-child {
+  text-align: left;
+}
+.demo header .back {
+  margin: 0;
+}
+.demo .layout > * {
+  min-width: 0;
+}
+.review,
+.inspector {
+  margin: 20px auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.review .bar,
+.inspector .bar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review .bar button,
+.inspector .bar button {
+  padding: 9px 12px;
+  font-size: 14px;
+}
+.review summary,
+.inspector summary {
+  cursor: pointer;
+  color: #ffc374;
+  padding: 14px 0;
+}
+.inspector pre {
+  max-height: 380px;
+  overflow: auto;
+  padding: 16px;
+  background: #101925;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.inspector a {
+  color: #9bcbe9;
+}
+.timeline {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.timeline div {
+  padding: 10px;
+  background: #192d40;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 14px;
+}
+.timeline .current {
+  color: #ffc374;
+  outline: 1px solid;
+}
+.review input {
+  accent-color: #ffc374;
+  padding: 0;
+  width: 100%;
+}
+@media (max-width: 800px) {
+  .demo-menu > div:first-of-type {
+    grid-template-columns: 1fr;
+  }
+  .timeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo #turn-controls {
+    animation: arrive 0.3s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.35;
+      transform: translateY(5px);
+    }
+  }
+}

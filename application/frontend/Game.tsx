@@ -1,3 +1,4 @@
+import { Replay } from "./Review";
 import { Village, Icon } from "./Village";
 import { app, unit } from "../../infrastructure/deployment/deployment";
 import { Backup } from "./Backup";
@@ -22,7 +23,7 @@ const titles: Record<string, string> = {
   deal: "Deal the roles",
   confirm: "Check your role",
   night: "Night falls",
-  resolve: "Choose the victim",
+  resolve: "Announce the victim",
   vote: "Village vote",
   reveal: "Reveal the fallen",
   audit: "Verify the match",
@@ -302,55 +303,7 @@ export function Table({
         </article>
       )}
 
-      <Replay g={g} />
+      <Replay g={g} chain={chain} />
     </>
-  );
-}
-function Replay({ g }: { g: Game }) {
-  const [cursor, seek] = useState<number>(),
-    [playing, toggle] = useState(false);
-  const end = g.history.length;
-  useEffect(() => {
-    if (!playing) return;
-    const t = setInterval(
-      () => seek((v) => (v === undefined || v >= end ? 1 : v + 1)),
-      900,
-    );
-    return () => clearInterval(t);
-  }, [playing, end]);
-  return (
-    <article className="replay">
-      <div className="bar">
-        <h2>Match history</h2>
-        <button onClick={() => toggle(!playing)}>
-          {playing ? "Pause" : "Play replay"}
-        </button>
-      </div>
-      <input
-        aria-label="Replay position"
-        type="range"
-        min={1}
-        max={end}
-        value={cursor ?? end}
-        onChange={(e) => seek(+e.target.value)}
-      />
-      {g.history
-        .slice(0, cursor ?? end)
-        .reverse()
-        .map((e, i) => (
-          <p key={i}>
-            Turn {e.turn} ·{" "}
-            {e.actor === "0x" + "0".repeat(40)
-              ? "Practice timer"
-              : name(e.actor)}{" "}
-            · {e.action}{" "}
-            {(e.action === "kill" || e.action === "vote") &&
-            typeof e.value === "string"
-              ? name(e.value)
-              : ""}{" "}
-            {e.action === "reveal" ? labels[g.revealed[e.actor]] : ""}
-          </p>
-        ))}
-    </article>
   );
 }

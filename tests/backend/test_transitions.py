@@ -27,7 +27,11 @@ class BallotTest(MatchCase):
                 leaders = [p for p in candidates if ballot.count(p) == most]
                 self.assertEqual(self.game.turn, turn + 1)
                 self.assertEqual(self.game.votes, {})
-                self.assertEqual(self.game.candidates, leaders)
+                if len(leaders) == 4:
+                    self.assertEqual(len(self.game.candidates), 3)
+                    self.assertTrue(set(self.game.candidates) < set(leaders))
+                else:
+                    self.assertEqual(self.game.candidates, leaders)
                 if len(leaders) > 1:
                     self.assertEqual(self.game.phase, "vote")
                     self.assertEqual(self.game.pending, voters)
@@ -59,15 +63,42 @@ class BallotTest(MatchCase):
         self.reject(c, "vote", wolf)
         self.assertEqual(self.game.pending, [wolf, b, d])
 
-    def test_tie_limit_refunds_every_deposit_and_closes_permanently(self):
+    def test_four_way_tie_shortlists_three_and_all_four_vote(self):
         self.night(a)
-        for _ in range(4):
-            for p in self.game.alive:
+        before = deepcopy(self.state)
+        shortlists = set()
+        for reverse in (False, True):
+            self.state = deepcopy(before)
+            for p in sorted(self.game.alive, reverse=reverse):
                 self.send(p, "vote", p)
-        self.assertEqual(
-            self.game.result["payouts"],
-            {"deployer": 600, **dict.fromkeys(self.players, 2400)},
-        )
+            self.assertEqual(self.game.phase, "vote")
+            self.assertEqual(self.game.pending, self.game.alive)
+            self.assertEqual(len(self.game.candidates), 3)
+            shortlists.add(tuple(self.game.candidates))
+            (excluded,) = set(self.game.alive) - set(self.game.candidates)
+            self.reject(excluded, "vote", excluded)
+            self.check_ballots()
+        self.assertEqual(len(shortlists), 1)
+
+    def test_tiebreak_ignores_vote_order_and_replays(self):
+        self.night(a)
+        before = deepcopy(self.state)
+        selected = set()
+        for reverse in (False, True):
+            self.state = deepcopy(before)
+            for _ in range(4):
+                for p in sorted(self.game.alive, reverse=reverse):
+                    self.send(p, "vote", wolf if p in (wolf, c) else b)
+            self.assertEqual(self.game.phase, "reveal")
+            victim = self.game.victim
+            selected.add(victim)
+            self.send(victim, "reveal", self.key(victim))
+            if victim != wolf:
+                self.night(c)
+            result = self.audit()
+            self.assertEqual(result["winner"], "village" if victim == wolf else "wolf")
+            self.assertEqual(result["payouts"][mod], 2800)
+        self.assertEqual(len(selected), 1)
         self.reject(c, "vote", d)
         self.reject(mod, "audit", self.key(mod))
         self.reject(c, "timeout", now=1000)

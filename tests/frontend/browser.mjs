@@ -1,3 +1,4 @@
+import { demo } from "./demo.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -480,14 +481,33 @@ async function match(scenario) {
     await night(players, wolf, a, killed);
     const alive = players.filter((i) => i !== killed);
     const deadlock = scenario === "deadlock";
+    let expectedWinner = scenario;
     if (deadlock) {
       for (let i = 0; i < 4; i++) {
         await ballot(alive, [wolf, b, wolf, b]);
         const runoff = await inspect();
-        assert.equal(runoff.phase, i === 3 ? "audit" : "vote");
+        assert.equal(runoff.phase, i === 3 ? "reveal" : "vote");
         assert.equal(runoff.revotes, Math.min(i + 1, 3));
         assert.deepEqual(runoff.votes, {});
+        if (i < 3) {
+          await page.getByText("Revote " + (i + 1), { exact: true }).waitFor();
+          assert.deepEqual(
+            runoff.candidates.sort(),
+            [address(wolf), address(b)].sort(),
+          );
+        }
       }
+      const drawn = await inspect();
+      const selected = all.find((i) => address(i) === drawn.victim);
+      assert.ok([wolf, b].includes(selected));
+      assert.equal(drawn.tiebreak.selected, drawn.victim);
+      await page
+        .getByText(/Tie-break draw/)
+        .first()
+        .waitFor();
+      await reveal(selected);
+      expectedWinner = selected === wolf ? "village" : "wolf";
+      if (selected !== wolf) await night([wolf, c, d], wolf, c);
     } else if (scenario === "wolf") {
       const turn = (await inspect()).turn;
       await ballot(alive, [wolf, b, wolf, b]);
@@ -512,30 +532,18 @@ async function match(scenario) {
     await seat(moderator);
     await click("Run verification");
     const { result } = await inspect();
-    if (deadlock) {
-      assert.equal(result.status, "incomplete");
-      assert.equal(result.missing, "decisive ballot");
-      assert.equal(result.winner, "");
-      assert.equal(result.payouts.deployer, 600);
-      for (const i of all) assert.equal(result.payouts[address(i)], 2400);
-      await page
-        .getByText(/No winner/)
-        .first()
-        .waitFor();
-    } else {
-      assert.equal(result.status, cheated ? "invalid" : "verified");
-      assert.equal(result.winner, cheated ? "" : scenario);
-      assert.equal(result.payouts[address(moderator)], cheated ? 0 : 2800);
-      assert.equal(result.payouts.deployer, 600);
-      assert.equal(
-        result.payouts[address(wolf)],
-        cheated ? 2880 : scenario === "wolf" ? 4400 : 0,
-      );
-      assert.equal(
-        result.payouts[address(killed)],
-        cheated ? 2880 : scenario === "wolf" ? 1800 : 2900,
-      );
-    }
+    assert.equal(result.status, cheated ? "invalid" : "verified");
+    assert.equal(result.winner, cheated ? "" : expectedWinner);
+    assert.equal(result.payouts[address(moderator)], cheated ? 0 : 2800);
+    assert.equal(result.payouts.deployer, 600);
+    assert.equal(
+      result.payouts[address(wolf)],
+      cheated ? 2880 : expectedWinner === "wolf" ? 4400 : 0,
+    );
+    assert.equal(
+      result.payouts[address(killed)],
+      cheated ? 2880 : expectedWinner === "wolf" ? 1800 : 2900,
+    );
     if (cheated) {
       await page.getByText(/Wrong victim/).waitFor();
       assert.equal(result.violations[0].expected, address(a));
@@ -596,6 +604,7 @@ try {
   for (const scenario of ["village", "dishonest", "wolf", "deadlock"])
     await match(scenario);
   await independentSeats();
+  await demo(browser, url);
 } finally {
   await browser.close();
 }

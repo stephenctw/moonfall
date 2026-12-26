@@ -84,8 +84,17 @@ class GameTest(MatchCase):
         for _ in range(4):
             for p, t in zip(self.game.alive, [wolf, b, wolf, b]):
                 self.send(p, "vote", t)
-        self.assertEqual(self.game.phase, "closed")
-        self.assertEqual(self.game.result["status"], "incomplete")
+        self.assertEqual(self.game.phase, "reveal")
+        self.assertIn(self.game.victim, [wolf, b])
+        self.assertEqual(self.game.tiebreak["candidates"], [wolf, b])
+        selected = self.game.victim
+        self.send(selected, "reveal", self.key(selected))
+        if selected != wolf:
+            self.night(c)
+        result = self.audit()
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["winner"], "village" if selected == wolf else "wolf")
+        self.send(a, "challenge")
 
     def test_wrong_key_does_not_change_state(self):
         self.night(a)

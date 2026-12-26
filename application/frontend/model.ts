@@ -40,6 +40,7 @@ export type Lobby = {
 };
 export type Game = {
   replay?: string;
+  tiebreak?: { turn?: number; selected?: string; candidates?: string[] };
   id: string;
   moderator: string;
   fee: number;
@@ -61,12 +62,14 @@ export type Game = {
   interruption: { missing?: string };
   votes: MapText;
   moves: MapText;
+  revotes: number;
   candidates: string[];
   victim: string;
   revealed: MapText;
   challenges: string[];
   history: {
     time: number;
+    index?: number;
     turn: number;
     actor: string;
     action: string;
@@ -84,6 +87,7 @@ export type Game = {
     payouts: Record<string, number>;
     violations?: {
       reason: string;
+      turn?: number;
       actor: string;
       expected?: string;
       actual?: string;

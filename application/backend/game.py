@@ -7,6 +7,7 @@ from infrastructure.validation import binary, require
 from .crypto import (
     decrypt,
     draw_commitment,
+    drawn_leader,
     drawn_moderator,
     private,
     public,
@@ -30,6 +31,8 @@ class Game:
     draw_commits: dict = field(default_factory=dict)
     seeds: dict = field(default_factory=dict)
     revotes: int = 0
+    tiebreak: dict = field(default_factory=dict)
+    legacy_ties: bool = False
     keys: dict = field(default_factory=dict)
     alive: list = field(default_factory=list)
     phase: Phase = Phase.LOBBY
@@ -146,6 +149,46 @@ class Game:
         self.victim = target
         self.transition(Phase.REVEAL, now)
 
+    def count_votes(self, now):
+        counts = {p: list(self.votes.values()).count(p) for p in self.candidates}
+        highest = max(counts.values())
+        self.candidates = [p for p, n in counts.items() if n == highest]
+        self.votes = {}
+        if len(self.candidates) == 1:
+            self.eliminate(self.candidates[0], now)
+            return
+
+        if self.legacy_ties:
+            # Preserve historical results when replaying older practice journals.
+            if self.revotes == MAX_REVOTES:
+                self.interruption = {
+                    "status": "incomplete",
+                    "missing": "decisive ballot",
+                }
+                self.transition(Phase.AUDIT, now)
+                return
+        else:
+            if len(self.candidates) == 4:
+                # A 1-1-1-1 vote. One leader leaves the ballot, never the village.
+                self.candidates.remove(drawn_leader(self, "shortlist"))
+            if not self.revotes:
+                # Every tied first ballot earns at least one meaningful runoff.
+                self.round_deadline = max(self.round_deadline, now + MIN_BALLOT_SECONDS)
+            if (
+                self.revotes >= MAX_REVOTES
+                or self.round_deadline - now < MIN_BALLOT_SECONDS
+            ):
+                selected = drawn_leader(self, "elimination")
+                self.tiebreak = {
+                    "turn": self.turn,
+                    "candidates": self.candidates.copy(),
+                    "selected": selected,
+                }
+                self.eliminate(selected, now)
+                return
+        self.revotes += 1
+        self.transition(Phase.VOTE, now)
+
     def play(self, actor, action, value, now):
         mod = actor == self.moderator
         match self.phase, action:
@@ -212,25 +255,7 @@ class Game:
                 )
                 self.votes[actor] = value
                 if len(self.votes) == len(self.alive):
-                    counts = {
-                        p: list(self.votes.values()).count(p) for p in self.candidates
-                    }
-                    self.candidates = [
-                        p for p, n in counts.items() if n == max(counts.values())
-                    ]
-                    self.votes = {}
-                    if len(self.candidates) == 1:
-                        self.eliminate(self.candidates[0], now)
-                    else:
-                        if self.revotes == MAX_REVOTES:
-                            self.interruption = {
-                                "status": "incomplete",
-                                "missing": "decisive ballot",
-                            }
-                            self.transition(Phase.AUDIT, now)
-                        else:
-                            self.revotes += 1
-                            self.transition(Phase.VOTE, now)
+                    self.count_votes(now)
             case Phase.REVEAL, "reveal":
                 require(actor == self.victim)
                 key = private(value, self.keys[actor])
@@ -245,6 +270,7 @@ class Game:
                     self.winner = {"W": "village", "V": "wolf"}.get(role, "")
                     self.transition(Phase.AUDIT, now)
                 elif self.eliminated_at == Phase.RESOLVE:
+                    self.revotes = 0
                     self.candidates = self.alive.copy()
                     self.transition(Phase.VOTE, now)
                 else:
