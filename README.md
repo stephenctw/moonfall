@@ -1,306 +1,165 @@
-<!-- markdownlint-disable MD013 -->
+# Moonfall · Cartesi Werewolf
 
-# Cartesi Werewolf Example
+Six seats, one wolf, four villagers and a human moderator. Play in one browser or run a local Cartesi chain with MetaMask and Dave validators. Practice uses credits. The local chain supports an ERC-20 test token, Portal deposits and finalized voucher withdrawals. The Sepolia build pins the published testnet CTSI contract. Mainnet is unsupported.
 
-The Cartesi Werewolf Example is based on the Cartesi Rollups Examples. Please navigate to [Werewolf Example README](werewolf) for more about the project.
+## Start a practice game
 
-# Cartesi Rollups Examples
+With Python 3.11+, Node.js 24 and npm installed, run
 
-This repository includes examples of decentralized applications implemented using [Cartesi Rollups](https://github.com/cartesi/rollups).
-
-You can use online development environments such as [Gitpod](https://gitpod.io/) and [CodeSandbox](https://codesandbox.io) to open this repository directly in your browser with all [required dependencies](https://cartesi.io/docs/build-dapps/requirements) already installed. These services allow you to start experimenting immediately, but keep in mind that they are provided by third-parties and are subject to unavailability and policy changes. They may also require access to your GitHub account in order to work properly.
-
-[![Open in Gitpod](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#/https://github.com/cartesi/rollups-examples/)
-
-## Introduction
-
-From a developer’s point of view, each decentralized application or _DApp_ is composed of two main parts: a **front-end** and a **back-end**.
-
-The **front-end** corresponds to the user-facing interface, which for these examples will correspond to a [command-line console application](./frontend-console).
-
-On the other hand, the **back-end** contains the business logic of the application, similar to what traditional systems would run inside a server. Its basic goal is to store and update the application state as user input is received, producing corresponding outputs. These outputs can come in the form of **vouchers** (transactions that can be carried out on layer-1, such as a transfer of assets) and **notices** (informational statements that can be verified on layer-1, such as the resulting score of a game). In addition to that, the back-end can also issue **reports**, which correspond to general information that does not need to be verifiable by third-parties, such as application logs.
-
-When compared to traditional software development, the main difference of a Cartesi DApp is that the back-end is deployed to a decentralized network of layer-2 nodes, who continuously verify the correctness of all processing results. As a consequence, the front-end and back-end do not communicate directly with each other. Rather, the front-end sends inputs to the Cartesi Rollups framework, who in turn makes them available to the back-end instances running inside each node. After the inputs are processed by the back-end logic, the corresponding outputs are then informed back to the Rollups framework, which enforces their correctness and makes them available to the front-end and any other interested parties.
-
-## HTTP API
-
-As discussed above, the front-end and back-end parts of a Cartesi DApp communicate with each other through the Rollups framework.
-This is accomplished in practice by using a set of HTTP interfaces, which are specified in [Cartesi's OpenAPI Interfaces repository](https://github.com/cartesi/openapi-interfaces/).
-
-### Back-end
-
-The DApp's back-end interacts with the Cartesi Rollups framework by retrieving processing requests and then submitting corresponding outputs.
-
-### Front-end
-
-The front-end part of the DApp needs to access the Cartesi Rollups framework to submit user inputs and retrieve the corresponding vouchers, notices and reports produced by the back-end.
-As mentioned before, it is possible to interact with all the examples in this repository through the minimalistic and general-purpose [frontend-console](./frontend-console) application.
-
-## Requirements
-
-Docker version `20.10.14` with [Docker Buildkit](https://github.com/moby/buildkit) enabled is required for building the environment and executing the examples.
-We recommend using [Docker Desktop](https://www.docker.com/products/docker-desktop/), which already enables Buildkit by default.
-Alternatively, an environment variable with value `DOCKER_BUILDKIT=1` can also be set.
-
-The below instructions have been tested in systems running both Linux (Ubuntu), MacOS, and Windows (using [WSL](https://docs.microsoft.com/en-us/windows/wsl/install), which is highly recommended for Windows users).
-
-## Building
-
-To run the examples, first clone the repository as follows:
-
-```shell
-git clone https://github.com/cartesi/rollups-examples.git
+```sh
+./start
 ```
 
-Then, for each example, build the required docker images:
+Open [the village](http://127.0.0.1:5173). The first start downloads dependencies. Python needs the cryptography package or venv and pip to install it. Docker and a wallet are optional for practice. Stop with Ctrl+C. Practice replays accepted actions, their original timestamps and settlements from `.moonfall.sqlite3` on restart. It has no InputBox. Keep the journal private. Deadlines continue during downtime.
 
-```shell
-cd <example>
-docker buildx bake --load
+1. Enter a short room name, leave the deposit free, and create the room. The creator moderates.
+2. Use the suggested **Switch to** button to seat the other five people. Each seat must click **Join room**.
+3. Switch to the moderator to trigger the automatic deal, then switch through the five player seats. Each active seat decrypts and confirms its role automatically. For a group on one computer, keep other players away from the screen when checking roles.
+4. At night every villager sleeps and the wolf selects a victim. The moderator sees the wolf's selection and announces a victim. Change the selection to demonstrate misconduct.
+5. Switch to the fallen player and reveal the role. Survivors select **Seal vote**, then each selects **Open vote** after all commitments arrive. Ties restrict the next vote to tied candidates. The village wins by eliminating the wolf. The wolf wins at parity.
+6. The moderator runs verification. Review the history, rerun verification as a player, and release the test credits once. Open **All rooms** to start another game at any point.
+
+Practice seats can impersonate each other by design. Each browser stores separate ephemeral game keys in local storage. Use **Back up or restore this seat** before leaving the original browser. A passphrase protects the game key file. Store both separately. InputBox replay reconstructs submitted actions and published evidence. It cannot recover a private key that has never been submitted. The published reveal keys belong only to this game. Never use a wallet key for a game key.
+
+## Local Cartesi and MetaMask
+
+Use Docker with Compose, Buildx and Linux riscv64 emulation. This project pins the PRT-capable CLI 2.0.0-beta.1, SDK 0.12.0-beta.1 and guest tools 0.18.1. The launcher uses the SDK's emulator to avoid conflicts with older host binaries.
+
+```sh
+./start prt
+# In another terminal, use the contract address printed by Cartesi
+./start mock 0xYOUR_APPLICATION_ADDRESS
+./start web 0xYOUR_APPLICATION_ADDRESS
 ```
 
-This will also build the example's Cartesi Machine containing the DApp's back-end logic.
+Open [the wallet UI](http://127.0.0.1:5174). Use a disposable development wallet with a funded local account for each seat. Configure MetaMask for chain 31337 at http://127.0.0.1:6751/anvil (ETH). Verify the endpoint if another network already uses that chain ID. Inputs go to InputBox. The browser polls the application inspect endpoint for game state and reads DaveConsensus for the result input's finality. A mined transaction can still be rejected by the game. Keep the original tab open or return to the room after the node catches up.
 
-## Running
+### Deposits, rewards and withdrawals
 
-Each application can be executed in Production and Host modes, as explained below.
+On a fresh devnet, `./start mock APP` deploys the development token from Anvil account 9 and funds the first six test accounts through the Portal. Run it only on this disposable chain. Use `./start mock` without an address to deploy the token alone. Each account can call the local token's faucet once. Free games require no deposit.
 
-### Production mode
+In the lobby, open **Test CTSI**. **Approve and deposit** requests an exact allowance followed by the Portal transaction. If the second transaction is declined, review the remaining allowance in your wallet. Only deposits from the pinned ERC-20 Portal for the configured token are credited. Whole tokens can be staked. Fractional units remain withdrawable with 18-decimal precision. Mined inputs can still be rejected. Check the updated rollup balance before retrying.
 
-In this mode, the DApp's back-end logic is executed inside a Cartesi Machine, meaning that its code is compiled to the machine's RISC-V architecture. This ensures that the computation performed by the back-end is _reproducible_ and hence _verifiable_, enabling a truly trustless and decentralized execution.
+Joining locks the stake. The creator locks five stakes. Settlement returns the allocation to each seat's own provisional balance once. Winners may play again or **Request withdrawal** for any available amount, including just their winnings. Each request debits the sender and emits an ERC-20 transfer voucher addressed to that sender. **Check and claim** verifies the output against the recorded recipient and amount, waits for a proof and simulates execution. Retry the check after Dave accepts the epoch. Execution may be relayed by anyone and can pay only the voucher's fixed recipient once.
 
-After building an example as described in the previous section, you can run it in production mode by executing:
+The 4% verified-game fee accrues in a separate ledger. Only the wallet pinned in the guest image can sign **Request profit withdrawal**. The input cannot specify a beneficiary or delegate, and profit cannot cover stakes. The local fixture uses Anvil account 9. There is no key rotation or administrative sweep. For a multisig, submit the InputBox call from the multisig itself. The current MetaMask UI expects a directly connected account.
 
-```shell
-cd <example>
-docker compose -f ../docker-compose.yml -f ./docker-compose.override.yml up
+### Sepolia build and hosting
+
+The [Cartesi token package](https://unpkg.com/@cartesi/token@1.9.0/deployments/sepolia/CartesiToken.json) identifies [Sepolia CTSI](https://sepolia.etherscan.io/token/0xdfC2e94264261a1F9d2a754Cf20055Bc6287AE5b) on chain 11155111. The Portal is `0x42a32b3bb9d7bb2c804d5a4341a202cf7d385f35`. The operator address and public application deployment are still pending. Use only test tokens. A deployment needs a Cartesi node, validators, an HTTPS proxy for inspect and JSON-RPC, and a static site host. Configure the node's CORS policy for the site origin and rate-limit public endpoints. Keep administrative endpoints private.
+
+```sh
+# Build only. Supply the intended deployer's public fee wallet.
+./start sepolia-build 0xOPERATOR
+# After deploying and verifying that image on Sepolia
+VITE_RPC_URL=https://YOUR_SEPOLIA_RPC ./start sepolia-ui 0xAPPLICATION https://YOUR_CARTESI_NODE
 ```
 
-Allow some time for the infrastructure to be ready.
-How much will depend on your system, but eventually the container logs will only show the continuous production of empty blocks in the local blockchain, as displayed below:
+The machine image pins the supplied public address. Verify it before deploying. It is not inferred from whichever account calls a deployment factory. The commands do not publish anything. Serve `frontend/dist` over HTTPS after the Sepolia build. Local builds replace that directory. Vite configuration is public. Keep private keys and secrets out of it. Use manual MetaMask signing on Sepolia. Optional chat requires `VITE_CHAT_URL=wss://...` at build time and a reverse proxy to the loopback relay. Start the relay with `CHAT_ORIGIN`, `VITE_NODE_URL` and `VITE_APP` set to the HTTPS site origin, HTTPS node base URL and application address respectively.
 
-```shell
-rollups-examples-hardhat-1                      | Mined empty block range #32 to #33
-rollups-examples-hardhat-1                      | Mined empty block range #32 to #34
-rollups-examples-hardhat-1                      | Mined empty block range #32 to #35
-rollups-examples-hardhat-1                      | Mined empty block range #32 to #36
+### Role setup and wallet approval
+
+Keep the room open with the correct account selected. After the last player joins, the moderator's client prepares the encrypted deal. When a player receives a valid wolf or villager role, their client requests confirmation. By default, approve each transaction in MetaMask. The client remembers attempted submissions across refreshes. If a request is declined or the chain is slow, check the wallet before using the retry button. An unreadable or unknown role is never auto-confirmed.
+
+**Auto-sign this game** starts unchecked for every create or join. If you check it, the MetaMask transaction registers a fresh temporary signer for that seat and room. The tab can then sign deals, confirmations, night moves, announcements, votes, reveals and verification. You still choose your moves and when to reveal. Timeouts, challenges, revocation and new games always require your wallet. Chat uses a separate off-chain signature.
+
+The temporary key stays in tab memory and is separate from the role key. Reloading returns you to manual signing. **Revoke auto-sign in MetaMask** discards the tab key immediately. Approve the revocation to remove the registered permission in the game, even if you have already refreshed. If declined, the permission remains registered until revoked or the match closes. Closing a match clears all its permissions.
+
+This option is for the local Anvil devnet. It uses `anvil_setBalance` to give each new signer 0.01 test ETH for gas. The player wallet never funds the session. If the local RPC lacks this method, leave auto-sign unchecked. Never share a wallet private key with the application.
+
+### Reproduce a dispute
+
+Start a fresh isolated devnet instead of the normal PRT session.
+
+```sh
+./start dispute
+# After both validators start, in another terminal
+./start verify 0xYOUR_APPLICATION_ADDRESS
 ```
 
-The environment can be shut down with the following command:
+The verifier uses local unlocked Anvil accounts, funds the seats through the Portal, creates a room and submits 30 gameplay inputs including a dishonest kill, reveal, audit and player challenge. The first tournament covers the initial empty epoch. The script advances the scripted vandal's timeout on Anvil, checks the honest commitment won, copies the public epoch 1 checkpoint from the challenger to the scripted validator, then verifies the game epoch tournament. This takes several minutes and advances the local chain clock. Run it once on a fresh deployment without unrelated games. The devnet node names, validator accounts and port are specific to this CLI configuration. Quit the Cartesi process with q.
 
-```shell
-docker compose -f ../docker-compose.yml -f ./docker-compose.override.yml down -v
+A game challenge reruns the deterministic verifier on recorded evidence. It cannot open a Dave tournament by itself. Independent validators dispute conflicting machine commitments at epoch scope. A dispute can delay settlement of later inputs. It does not lock a player's account or prevent another game from progressing. The application emits provisional allocations as notices. Replaying the same program cannot correct a defect in its rules. Future independent validators should compare execution commitments against the deployed machine image.
+
+## Communication
+
+Join chat from a seated browser. Wallet sessions sign a one-use room challenge off-chain. Voice requires an explicit click and microphone permission. Open two browser windows on different seats to try it. Leaving voice, closing chat or switching rooms stops microphone capture.
+
+The loopback WebSocket relay (5273 for practice, 5274 for wallet rooms) forwards text and 16 kHz mono audio to room members. It has no history store. The relay can read messages and audio. This is a local demo without end-to-end encryption or remote access. Messages and audio never enter the game journal or blockchain and cannot be challenged. Private conversations and collusion are outside the replay guarantee.
+
+The moderator registers a P-256 public key before other seats join. The deal derives the wolf from the committed moderator secret, room ID and ordered seat addresses and public keys. Replay checks that draw after the moderator reveals the one-game secret. This detects substitution after registration. It assumes independently generated seat keys and cannot prevent a moderator colluding with the last registrant or abandoning unfavorable rooms. Roles and night orders use ECDH and AES-GCM. The moderator never needs the players' private keys. Day votes use salted SHA-256 commitments bound to the room, voter and ballot turn. After everyone commits, individual votes become public as they open.
+
+## Fees and incentives
+
+Practice starts each seat with 100,000 credits. Chain balances start at zero. A paid seat starts at 2,500, with a moderator bond of five seats. The losing team funds a pool of one seat. For a verified game, 84% goes to winners, 12% to the moderator and 4% to a separate deployer ledger. This ledger models hosting revenue. Whether it covers server expenses depends on volume and costs.
+
+| Outcome at 2,500 test CTSI | Change before gas |
+|---|---:|
+| Each winning villager, including eliminated villagers | +525 |
+| Winning wolf | +2,100 |
+| Each losing villager | −625 |
+| Losing wolf | −2,500 |
+| Honest moderator | +300 |
+| Server operator | +100 |
+
+The lobby reserves 2.4 million gas per seat for normal play, sealed ballots, retries and token transactions. Wallet mode refreshes the RPC gas price every 30 seconds and uses the higher of the entered price and 150% of the quote. The player supplies a CTSI per ETH estimate. The smallest bonus must cover three times the estimated fee. At 1 gwei and 125,000 CTSI per ETH, the 300 CTSI reserve requires a 7,500 CTSI stake. The fee estimate is a budget, not a guarantee. The rollup checks the declared fee and cannot independently price gas or tokens. Testnet tokens have no guaranteed market value.
+
+A dishonest moderator forfeits the entire bond. An invalid night order forfeits the offending player's stake. Review takes precedence over timeout penalties when earlier misconduct is proven. A corrupt role distribution implicates the moderator and cancels player penalties based on those roles. Eligible seats split penalties. If every player is implicated and there are no eligible recipients, forfeitures are returned. Invalid and interrupted matches generate no hosting revenue.
+
+## Turn and round clocks
+
+When you owe an action, a sticky clock shows the local deadline and counts down through grace. Use **Your action** to jump to the controls. The clock and lobby highlight your turn in amber at 60 seconds, pulse red at 30 seconds and pulse faster at 10 seconds. Reduced motion keeps the color and text warnings without animation. The browser tab tracks your earliest pending turn across rooms.
+
+Each night starts a ten-minute round covering night orders, the moderator's announcement, eliminations, reveals, voting and revotes. Each required action gets its own clock. Simultaneous players start together. Submitting removes a player from the waiting list without extending anyone else's deadline. A tied vote resets the ballot clock and preserves the round deadline. A fourth tied ballot sends play to review before any refund.
+
+| Required action | Time before grace | Penalty at 2,500 test CTSI per seat |
+|---|---:|---:|
+| Fill lobby | 30 minutes | None |
+| Deal roles or announce victim | 2 minutes | 2,500 from the moderator bond |
+| Confirm role or submit night move | 2 minutes | 625 per missing player |
+| Seal vote or revote | 3 minutes | 625 per missing voter |
+| Open vote | 1 minute | 2,500 per missing opening |
+| Reveal after elimination | 2 minutes | 2,500 from the eliminated player |
+| Submit final audit evidence | 5 minutes outside the round | 12,500 from the moderator bond |
+
+All required actions except lobby registration have a 30-second grace period. Inputs must arrive strictly before the earlier of the end of grace and the round deadline. A shortened turn and an entirely silent simultaneous turn carry no absence penalty. Proven misconduct still applies. Once roles are dealt, a timeout enters a separate five-minute evidence review with 30 seconds of grace. The moderator must reveal the original game secret. Replay checks the deal and all submitted orders and outcomes before allocating penalties. Withholding the audit forfeits the bond. A timeout before the deal needs no secret. Only the affected room stops.
+
+Practice submits elapsed timeouts automatically. On chain anyone can submit a timeout in MetaMask, including after the review deadline. Block timestamps decide acceptance. To exercise a late input, run `node frontend/devnet.mjs 0xYOUR_APPLICATION_ADDRESS --timeout` on a funded disposable devnet. This advances the entire chain's clock by 151 seconds.
+
+## Headless tests
+
+Run `./start test` from the repository root with practice mode stopped. This runs Python discovery, builds the UI, installs the Playwright Chromium shell if needed, starts temporary practice and chat servers on ports 5173 and 5273, and closes them after the tests. No wallet or Docker service is needed.
+
+- `python3 -m unittest discover` runs only the Python suite. It covers all four-player ballots, all two-candidate runoffs, night participation subsets, role and victim manipulation, timing, challenges, concurrent rooms, and Rollups input handling.
+- Three browser matches cover both winners and a dishonest moderator. Each uses automatic role setup, challenges by two players, and a check that settlement pays out only once.
+- `node frontend/wallet-test.mjs` is a separate integration test. Start the local PRT and wallet UI first. This uses six unlocked Anvil accounts through an injected provider. It checks a declined deal, a manual retry, four wallet confirmations, one delegated confirmation, revocation and a fresh unchecked game. Run it on a disposable local chain.
+
+For a separate end-to-end earnings test, start a fresh local PRT instance, fund the test seats and run the wallet UI. Run the following from the repository root. The first command plays an honest match using unlocked Anvil accounts. The browser requests the winning villager's 525 test CTSI and the operator's 100 test CTSI separately.
+
+```sh
+node frontend/devnet.mjs 0xAPP --honest
+node frontend/wallet-test.mjs --earnings
+# After the epoch has a finalized output proof
+node frontend/wallet-test.mjs --earnings --claim
 ```
 
-### Host mode
+## Development
 
-The _Cartesi Rollups Host Environment_ provides the very same HTTP API as the regular one, mimicking the behavior of the actual layer-1 and layer-2 components. This way, the Cartesi Rollups infrastructure can make HTTP requests to a back-end that is running natively on localhost. This allows the developer to test and debug the back-end logic using familiar tools, such as an IDE.
+- [Game transitions](backend/game.py) validate commands against the phase, seat and turn.
+- [Registry](backend/registry.py) isolates rooms, rejects invalid changes atomically and computes allocations.
+- [Replay](backend/replay.py) reconstructs play and checks roles, private orders, victims and the winner using the moderator reveal.
+- [Rollups adapter](backend/rollups.py) uses sender and time metadata, emits notices, and serves JSON reports. The browser sends version 1 commands containing game, action, turn and an optional value.
+- [Browser](frontend/src/main.tsx) uses React, Viem and Web Crypto. P-256 ECDH, SHA-256 and AES-GCM bind fixed-length boxes to each game, purpose, player and night.
+- [Chat relay](frontend/relay.mjs) runs separately from the machine.
 
-The host environment can be executed with the following command:
-
-```shell
-docker compose -f ../docker-compose.yml -f ./docker-compose.override.yml -f ../docker-compose-host.yml up
+```sh
+npm run build --prefix frontend
+# With ./start running, install Chromium once and run the practice test
+(cd frontend && npx playwright install chromium && npm test)
 ```
 
-_Note_: In production mode, rejected inputs are guaranteed to have no effect on the back-end, since in that case the Cartesi Machine is completely rolled back to its previous state. However, in host mode there is no such guarantee and it is possible for changes to persist, for instance if the DApp allows an invalid input to change a global variable or produce a database write before it is rejected.
+The practice browser tests use a synthetic microphone. The wallet test uses a local EIP-1193 provider and does not require a wallet extension.
 
-_Note_: When running in host mode, localhost port `5004` will be used by default to allow the DApp's back-end to communicate with the Cartesi Rollups framework.
+## Earlier example
 
-### Logging configuration
-
-Whether in production mode or in host mode, it is possible to configure the level of logging information printed by the environment components.
-The main [docker-compose.yml](./docker-compose.yml) file specifies the environment services and their configurations, and these include environment variables that can be used to control the level of logging detail for each service.
-
-For most services, the variable `RUST_LOG` defines the log level. The possible values for it are the following: `trace`, `debug`, `info`, `warn`, and `error`.
-
-In production mode, the `server_manager` service has two different variables to control logging levels. `SERVER_MANAGER_LOG_LEVEL` controls the level of detail for the service itself, while `REMOTE_CARTESI_MACHINE_LOG_LEVEL` controls it for the Cartesi Machine in which the back-end is executing. The possible values for these variables are slightly different: `trace`, `debug`, `info`, `warning`, `error`, and `fatal`. Note that these definitions do not affect the output printed by the back-end code itself, which has independent control of its logging level.
-
-### Interactive console
-
-It is possible to start an interactive console for the Cartesi Machine containing the application's back-end logic.
-This allows you to experiment with the back-end's software stacks within its production environment, allowing you to evaluate performance and explore the most adequate technology choices for its implementation.
-
-After the [Building](#building) step above is executed, a corresponding console Docker image is made available for that purpose. To run it and start your interactive console, type the following command:
-
-```shell
-docker run --rm -it cartesi/dapp:<example>-devel-console
-```
-
-The example's specific resources can generally be found within the `/mnt/dapp` directory.
-
-To run the console as the `root` user, type the following command:
-
-```shell
-docker run --rm -it cartesi/dapp:<example>-devel-console run-machine-console.sh --run-as-root
-```
-
-### Advancing time
-
-When executing an example, it is possible to advance time in order to simulate the passing of epochs. To do that, run:
-
-```shell
-curl --data '{"id":1337,"jsonrpc":"2.0","method":"evm_increaseTime","params":[864010]}' http://localhost:8545
-```
-
-## Deploying
-
-Deploying a new Cartesi DApp to a blockchain requires creating a smart contract on that network, as well as running a validator node for the DApp.
-
-### Building machine to deploy
-
-The first step is to build the DApp's back-end machine, which will produce a hash that serves as a unique identifier.
-
-Make sure to inform for which network (defaults to `localhost`) the back-end machine is going to be built by overriding build argument `*.args.NETWORK`.
-
-For example, to build a machine to be deployed to Sepolia, proceed as follows:
-
-```shell
-cd <example>
-docker buildx bake machine --load --set *.args.NETWORK=sepolia
-```
-
-### Deploying DApp contract
-
-Once the machine docker image is ready, we can use it to deploy a corresponding Rollups smart contract.
-
-In order to do that, you will need to provide an account with some funds for submitting transactions. The account is often specified by providing a mnemonic string, and optionally an account index to use from that mnemonic.
-For testnets such as Sepolia, it is usually possible to get free testnet funds by using _token faucets_. But do keep in mind that individual faucets are kept by third-parties, are not guaranteed to be functioning at all times, and may be discontinued.
-
-Aside from the account to use, submitting transactions also requires you to provide the URL of an appropriate RPC gateway node for the target network. There are many options for that, and several services provide private nodes with free tiers that are more than enough for running these examples. Some options include [Alchemy](https://www.alchemy.com/), [Infura](https://infura.io/) and [Moralis](https://moralis.io/).
-
-You can specify the account and RPC gateway to use by defining the following environment variables:
-
-```shell
-export MNEMONIC=<user sequence of twelve words>
-export RPC_URL=<https://your.rpc.gateway>
-```
-
-For example, to configure deployment to the Sepolia testnet using an Alchemy RPC node, you could execute:
-
-```shell
-export MNEMONIC=<user sequence of twelve words>
-export RPC_URL=https://eth-sepolia.g.alchemy.com/v2/<USER_KEY>
-```
-
-With that in place, you can submit a deploy transaction to the Cartesi DApp Factory contract on the target network by executing the following command:
-
-```shell
-DAPP_NAME=<example> docker compose --env-file ../env.<network> -f ../deploy-testnet.yml up
-```
-
-Here, `env.<network>` specifies general parameters for the target network, like its name and chain ID. In the case of Sepolia, the command would be:
-
-```shell
-DAPP_NAME=<example> docker compose --env-file ../env.sepolia -f ../deploy-testnet.yml up
-```
-
-This will create a file at `../deployments/<network>/<example>.json` with the deployed contract's address.
-Once the command finishes, it is advisable to stop the docker compose and remove the volumes created when executing it.
-
-```shell
-DAPP_NAME=<example> docker compose --env-file ../env.<network> -f ../deploy-testnet.yml down -v
-```
-
-### Running a validator node
-
-With the DApp's smart contract deployed to the target network, a corresponding Cartesi Validator Node must also be instantiated to interact with it and handle the back-end logic of the DApp.
-
-Aside from the environment variables defined before, the node will also need a secure websocket endpoint for the RPC gateway (WSS URL).
-
-For example, for Sepolia and Alchemy, you would set the following additional variable:
-
-```shell
-export WSS_URL=wss://eth-sepolia.g.alchemy.com/v2/<USER_KEY>
-```
-
-Before running the Validator Node, a Cartesi Server Manager must be built specifying the network being used.
-
-For example, to build such a server for the Sepolia network, execute the following command:
-
-```shell
-docker buildx bake server --load --set *.args.NETWORK=sepolia
-```
-
-Then, the node itself can be started by running a docker compose as follows:
-
-```shell
-DAPP_NAME=<example> docker compose --env-file ../env.<network> -f ../docker-compose-testnet.yml -f ./docker-compose.override.yml up
-```
-
-Which, in the case of Sepolia, would be:
-
-```shell
-DAPP_NAME=<example> docker compose --env-file ../env.sepolia -f ../docker-compose-testnet.yml -f ./docker-compose.override.yml up
-```
-
-Alternatively, you can also run the node on host mode by executing:
-
-```shell
-DAPP_NAME=<example> docker compose --env-file ../env.<network> -f ../docker-compose-testnet.yml -f ./docker-compose.override.yml -f ../docker-compose-host-testnet.yml up
-```
-
-### Interacting with deployed DApps
-
-You can interact with deployed DApps using the [frontend-console](./frontend-console) tool mentioned before, but this time specifying a few connectivity configurations appropriate for the target network. Please refer to its documentation for details on how to use it to [send inputs](./frontend-console/README.md#sending-inputs), [list outputs](./frontend-console/README.md#listing-notices-vouchers-and-reports), [deposit tokens](./frontend-console/README.md#depositing-erc-20-tokens), and more.
-
-## Creating DApps
-
-The fundamental step of creating a new DApp is to implement a back-end, which is equivalent to writing a smart contract for traditional blockchains. Front-end clients are also usually desirable (e.g., to provide a UI for the DApp), but in some cases generic clients such as the [frontend-console](./frontend-console/) application may be sufficient from the DApp developer's point of view.
-
-### Build strategies
-
-Digging a little deeper, creating a back-end basically consists of building an appropriate Cartesi Machine. In this repository, Cartesi Machines always boot a Linux kernel, with each DApp defining its root file-system and optionally additional drives with DApp resources.
-
-This repository contains two different strategies or "build systems" for easily assembling Cartesi Machines with arbitrary user-provided code, as described below.
-
-#### `std-rootfs`: using a standard root file-system
-
-In this system, the DApp uses a standard root file-system that is downloaded from Cartesi's [image-rootfs Github repository](https://github.com/cartesi/image-rootfs/).
-
-DApp-specific content is defined using a Dockerfile that places files inside a directory called `/opt/cartesi/dapp`. This content is then further filtered by specifying files of interest in a `dapp.json` configuration file.
-By default, the DApp starts by executing a file called `entrypoint.sh`, which should be inside the `/opt/cartesi/dapp` directory and included in the `dapp.json` list of files of interest.
-All of these files will be made available to the Cartesi Machine in a drive labeled "dapp", which is mounted separately from the main root file-system drive.
-
-In this build system, the developer needs to ensure that contents are compatible with the Cartesi Machine's RISC-V architecture. This means that binaries must be generated with the `riscv64` platform as target, which can be done using the cross-compiler from the [cartesi/toolchain](https://hub.docker.com/r/cartesi/toolchain) Docker image. This is the case for code written in C++ or Rust, and is also recommended for Python DApps since Python dependencies sometimes need to be compiled natively.
-
-In summary, for this strategy the DApp needs to provide the following:
-
--   A Dockerfile producing content in `/opt/cartesi/dapp`. The Dockerfile should use [cartesi/toolchain](https://hub.docker.com/r/cartesi/toolchain) as its base image if it needs to cross-compile code to RISC-V
--   A `dapp.json` file specifying a list of files of interest from the `/opt/cartesi/dapp` directory, which should include `entrypoint.sh`
-
-This strategy makes sense if the DApp does not have many special requirements, and can mostly run using the resources already bundled in the standard root file-system. This is the case for the simple [Echo Python DApp](./echo-python/), for example.
-Using this system also makes sense if the developer is familiar with cross-compilation, because it is faster than the other more general-purpose [docker-riscv](#docker-riscv-using-risc-v-base-docker-images) strategy described below.
-
-#### `docker-riscv`: using RISC-V base Docker images
-
-In this system, the entire build process is done using standard RISC-V Docker images.
-As such, the DApp developer is free to use regular Linux distributions as a base image, and then transparently add _any_ dependency without having to perform any cross-compilation.
-
-**Note:** at the moment, only images based on the Ubuntu RISC-V distribution are effectively supported.
-Examples include [riscv64/ubuntu](https://hub.docker.com/r/riscv64/ubuntu) itself and [cartesi/python](https://hub.docker.com/r/cartesi/python), which extends it to add Python support.
-It is strongly recommended to use slim images, so as to keep the Cartesi Machine size as small as possible.
-Moreover, it is also important to avoid including in the final images any resources that are only needed when building the DApp. To that end, it is recommended to define an intermediate "build stage" in your Dockerfile, and only copy to the final image the resources required for DApp execution.
-
-With this strategy, you can use any package manager to download dependencies needed for your DApp, as you would normally do in any Linux environment. Commands like `apt-get install` and `pip install` can simply download RISC-V binaries already available in remote repositories. Additionally, any source code that needs to be compiled is also transparently targeted to the RISC-V platform.
-
-To make it possible to use RISC-V images in a regular x86 or ARM computer, you must enable QEMU emulation support in Docker.
-Again, we recommend using [Docker Desktop](https://www.docker.com/products/docker-desktop/), which already provides QEMU support.
-If not using Docker Desktop, emulator support can be added by running a special Docker image such as [linuxkit/binfmt](https://hub.docker.com/r/linuxkit/binfmt) or [tonistiigi/binfmt](https://hub.docker.com/r/tonistiigi/binfmt). For example:
-
-```shell
-docker run --privileged --rm  linuxkit/binfmt:bebbae0c1100ebf7bf2ad4dfb9dfd719cf0ef132
-```
-
-For this build system, the entire content produced by the Dockerfile will be made available to the Cartesi Machine as its root file-system drive.
-The only requirement is that there must be an executable `entrypoint.sh` file within the `/opt/cartesi/dapp` directory.
-
-DApp files and resources can be added normally by copying them inside the Dockerfile.
-You may use `.dockerignore` to easily filter which files to add (e.g., to include everything in the local host directory but ignore the `.venv` directory along with bake and docker-compose files).
-
-In summary, in this system the DApp needs to provide the following:
-
--   A Dockerfile based on an Ubuntu RISC-V image, whose final contents must include an executable file called `/opt/cartesi/dapp/entrypoint.sh`
--   Any necessary resources can be added inside the Dockerfile as desired. Package managers such as `apt-get` or `pip` can also be used to install dependencies
-
-This strategy is the best option for adding any arbitrary dependency to your DApp.
-However, keep in mind that performing build operations such as compiling binaries inside an emulated RISC-V image is slower than executing them on your host machine. As such, in specific situations it may still be useful to generate RISC-V binaries via cross-compilation and then add them to the final image, as in the [std-rootfs](#std-rootfs-using-a-standard-root-file-system) build system.
+The original `werewolf/`, `frontend-console/`, `common-contracts/`, `deployments/` and root Compose files are retained for reference. The new launcher uses `backend/`, `frontend/`, the root Dockerfile and Cartesi TOML files. Only the new Python backend enters the guest image.

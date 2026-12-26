@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+if ! command -v npm >/dev/null; then echo 'Install Node.js 24 with npm first.'; exit 1; fi
+export PATH="$PWD/frontend/node_modules/.bin:$PATH"
+if ! cmp -s frontend/package-lock.json frontend/node_modules/.installed; then
+  npm ci --prefix frontend --no-audit --no-fund
+  cp frontend/package-lock.json frontend/node_modules/.installed
+fi
+prepare_python() {
+   if ! python3 -c 'import sys; assert sys.version_info >= (3,11)' 2>/dev/null; then
+     echo "Install Python 3.11 or newer first."
+     exit 1
+   fi
+   if ! python3 -c 'import cryptography' 2>/dev/null; then
+     python3 -m venv .venv
+     source .venv/bin/activate
+     python3 -m pip install cryptography
+   fi
+}
+with_chat() {
+   node frontend/relay.mjs &
+   relay=$!
+   trap 'kill "$relay" 2>/dev/null || true' EXIT
+   "$@"
+}
+case "${1:-local}" in
+ test)
+   unset VITE_APP VITE_CHAIN_ID VITE_RPC_URL VITE_NODE_URL VITE_CHAT_URL
+   prepare_python
+   python3 -m unittest discover
+   npm run build --prefix frontend
+   playwright install chromium --only-shell
+   python3 -m backend.tests.browser ;;
+ local)
+   unset VITE_APP VITE_CHAIN_ID VITE_RPC_URL VITE_NODE_URL VITE_CHAT_URL
+   prepare_python
+   npm run build --prefix frontend
+   with_chat python3 -m backend.local ;;
+ mock)
+   node frontend/mock.mjs "${2:-}" "${3:-}" ;;
+ sepolia-ui)
+   export VITE_CHAIN_ID=11155111
+   export VITE_APP="${2:?Pass the deployed Sepolia application address}"
+   export VITE_NODE_URL="${3:?Pass the HTTPS Cartesi node base URL}"
+   [[ "$VITE_APP" =~ ^0x[0-9a-fA-F]{40}$ && "$VITE_NODE_URL" == https://* ]] || exit 1
+   npm run build --prefix frontend ;;
+ prt|dispute|sepolia-build)
+   if [[ -e backend/deployment.json ]]; then echo 'Review the leftover deployment configuration before rebuilding.'; exit 1; fi
+   mkdir -p frontend/node_modules/.sdk-tools
+   for tool in docker sh env cat git docker-credential-desktop.exe docker-credential-desktop docker-credential-pass; do
+     if command -v "$tool" >/dev/null; then ln -sf "$(command -v "$tool")" "frontend/node_modules/.sdk-tools/$tool"; fi
+   done
+   export PATH="$PWD/frontend/node_modules/.bin:$PWD/frontend/node_modules/.sdk-tools"
+   if [[ $1 == sepolia-build ]]; then
+     exec node scripts/sepolia.mjs "${2:?Pass the public operator address}"
+   fi
+   cartesi build
+   args=(-c cartesi.toml)
+   if [[ $1 == dispute ]]; then args+=(-c dispute.toml); fi
+   exec cartesi run --prt --block-time 1 --epoch-length 60 --project-name cartesi-werewolf-example "${args[@]}" ;;
+ verify)
+   prepare_python
+   app="${2:?Pass the fresh dispute devnet application address}"
+   node frontend/mock.mjs "$app"
+   node frontend/devnet.mjs "$app"
+   node frontend/tournament.mjs "$app"
+   scripts/seed-epoch 1
+   node frontend/tournament.mjs "$app" ;;
+ web)
+   unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL
+   export VITE_APP="${2:?Pass the local application address}"
+   with_chat vite frontend --host 127.0.0.1 --port 5174 --strictPort ;;
+ *) echo 'Use ./start [local|test|prt|dispute|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+esac

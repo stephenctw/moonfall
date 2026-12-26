@@ -1,0 +1,7 @@
+# Local devnet only. Produce a conflicting execution claim for the tournament.
+[prt.nodes.vandal]
+type = "crisium"
+mode = "validator"
+kind = "vandal"
+input_policy = 1
+dispute_policy = 1

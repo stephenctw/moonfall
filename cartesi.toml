@@ -1,0 +1,15 @@
+sdk = "cartesi/sdk:0.12.0-beta.1"
+
+[machine]
+ram_length = "256Mi"
+
+[prt.nodes.reference]
+type = "reference"
+claim = true
+
+[prt.nodes.challenger]
+type = "crisium"
+mode = "validator"
+kind = "honest"
+input_policy = 1
+dispute_policy = 1

@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The scripted vandal cannot compute subsequent checkpoints itself.
+set -euo pipefail
+project="${COMPOSE_PROJECT_NAME:-cartesi-werewolf-example}"
+source_node="$project-prt-node-challenger-1"
+target_node="$project-prt-node-vandal-1"
+base=/var/lib/cartesi-rollups-node/snapshots/checkpoints
+epoch="${1:-1}"
+[[ $epoch =~ ^[1-9][0-9]*$ ]] || exit 1
+docker exec "$target_node" test ! -e "$base/epoch-$epoch"
+docker exec "$source_node" tar -C "$base" -cf - "epoch-$epoch" |
+ docker exec -i "$target_node" sh -ec '
+    cd "$1"
+    temp=$(mktemp -d ./stage.XXXXXXXX)
+    tar -xf - -C "$temp"
+    mv -T "$temp/epoch-$2" "epoch-$2"
+    rmdir "$temp"
+ ' sh "$base" "$epoch"

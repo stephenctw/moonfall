@@ -1,0 +1,109 @@
+// Loopback only. No transcripts, audio files or game commands.
+import { WebSocketServer, WebSocket } from "ws";
+import { randomUUID } from "node:crypto";
+import { hexToString, verifyMessage } from "viem";
+const app = process.env.VITE_APP;
+const origin = process.env.CHAT_ORIGIN;
+const nodeUrl = process.env.VITE_NODE_URL || "http://127.0.0.1:6751";
+if (
+  origin &&
+  (!app ||
+    new URL(origin).protocol !== "https:" ||
+    new URL(nodeUrl).protocol !== "https:")
+)
+  throw Error("Public chat requires a wallet application and HTTPS");
+const port = app ? 5174 : 5173;
+const server = new WebSocketServer({
+  host: "127.0.0.1",
+  port: port + 100,
+  maxPayload: 4096,
+});
+async function member(room, actor) {
+  const response = app
+    ? await fetch(nodeUrl + "/inspect/" + app, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: room,
+      })
+    : await fetch("http://127.0.0.1:5173/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ game: room }),
+      });
+  const result = await response.json();
+  const game = app
+    ? JSON.parse(hexToString(result.reports[0].payload))
+    : result;
+  return game.id === room && game.keys[actor] && game.phase !== "closed";
+}
+server.on("connection", (socket, req) => {
+  socket.on("error", () => socket.terminate());
+  if (
+    origin
+      ? req.headers.origin !== origin
+      : !new RegExp("^http://(127[.]0[.]0[.]1|localhost):" + port + "$").test(
+          req.headers.origin,
+        )
+  )
+    return socket.close();
+  const [room, actor] = req.url.slice(1).split("/");
+  if (!/^[a-z0-9-]{1,32}$/.test(room) || !/^0x[a-f0-9]{40}$/.test(actor))
+    return socket.close();
+  const challenge =
+    "Join Moonfall chat for " +
+    room +
+    " on " +
+    (app || "local") +
+    " · " +
+    randomUUID();
+  const emit = (data) => socket.send(JSON.stringify(data));
+  emit({ challenge });
+  let authenticating = false,
+    remaining = 70;
+  const timer = setInterval(() => {
+    remaining = 70;
+  }, 1000);
+  socket.on("close", () => clearInterval(timer));
+  socket.on("message", async (data, binary) => {
+    try {
+      if (--remaining < 0) return socket.close();
+      if (!socket.room) {
+        if (authenticating) return;
+        authenticating = true;
+        if (
+          app &&
+          !(await verifyMessage({
+            address: actor,
+            message: challenge,
+            signature: data.toString(),
+          }))
+        )
+          return socket.close();
+        if (!(await member(room, actor))) return socket.close();
+        socket.room = room;
+        socket.actor = actor;
+        emit({ joined: true });
+        return;
+      }
+      if (binary && data.length !== 1024) return;
+      const text = binary ? "" : data.toString().trim().slice(0, 400);
+      if (!binary && !text) return;
+      for (const peer of server.clients) {
+        if (
+          peer.room !== room ||
+          peer.readyState !== WebSocket.OPEN ||
+          peer.bufferedAmount > 65536
+        )
+          continue;
+        if (binary) {
+          if (peer !== socket)
+            peer.send(
+              Buffer.concat([Buffer.from(actor.slice(2), "hex"), data]),
+            );
+        } else peer.send(JSON.stringify({ actor, text }));
+      }
+    } catch {
+      socket.close();
+    }
+  });
+});

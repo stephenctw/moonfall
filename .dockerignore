@@ -1,0 +1,4 @@
+*
+!backend
+backend/tests
+**/__pycache__

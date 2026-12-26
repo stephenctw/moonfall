@@ -1,0 +1,153 @@
+// Fresh disposable Cartesi Anvil only. Account #9's first CREATE is pinned in the guest.
+import {
+  createWalletClient,
+  publicActions,
+  http,
+  parseAbi,
+  stringToHex,
+  isAddress,
+  hexToString,
+  parseEther,
+} from "viem";
+import { foundry } from "viem/chains";
+import solc from "solc";
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const base = "http://127.0.0.1:6751";
+const app = process.argv[2];
+const { operator, portal, token, chain } = JSON.parse(
+  readFileSync("backend/assets.json"),
+);
+const client = createWalletClient({
+  chain: foundry,
+  transport: http(base + "/anvil"),
+}).extend(publicActions);
+assert.equal(chain, 31337);
+assert.equal(await client.getChainId(), 31337);
+assert.match(await client.request({ method: "web3_clientVersion" }), /anvil/i);
+assert.ok(await client.getCode({ address: portal }));
+const addresses = await client.getAddresses();
+assert.equal(addresses[9].toLowerCase(), operator);
+const abi = parseAbi([
+  "function faucet()",
+  "function approve(address,uint256) returns(bool)",
+  "function depositErc20Tokens(address,address,uint256,bytes)",
+  "function addInput(address,bytes) returns(bytes32)",
+  "function balanceOf(address) view returns(uint256)",
+]);
+async function mined(hash) {
+  const receipt = await client.waitForTransactionReceipt({
+    hash: await hash,
+    pollingInterval: 250,
+  });
+  assert.equal(receipt.status, "success");
+  return receipt;
+}
+const result = JSON.parse(
+  solc.compile(
+    JSON.stringify({
+      language: "Solidity",
+      sources: {
+        "MockCTSI.sol": {
+          content: readFileSync("scripts/MockCTSI.sol", "utf8"),
+        },
+      },
+      settings: {
+        evmVersion: "paris",
+        outputSelection: {
+          "*": { "*": ["evm.bytecode", "evm.deployedBytecode"] },
+        },
+      },
+    }),
+  ),
+);
+if (!result.contracts) throw Error(JSON.stringify(result.errors));
+const code = result.contracts["MockCTSI.sol"].MockCTSI.evm;
+if (!(await client.getCode({ address: token }))) {
+  assert.equal(await client.getTransactionCount({ address: operator }), 0);
+  const receipt = await mined(
+    client.deployContract({
+      account: operator,
+      abi: [],
+      bytecode: "0x" + code.bytecode.object,
+    }),
+  );
+  assert.equal(receipt.contractAddress.toLowerCase(), token);
+}
+assert.equal(
+  await client.getCode({ address: token }),
+  "0x" + code.deployedBytecode.object,
+);
+console.log("Mock token ready", token);
+if (!app) process.exit();
+assert.ok(isAddress(app) && (await client.getCode({ address: app })));
+const inspect = async () => {
+  const res = await fetch(base + "/inspect/" + app, {
+    method: "POST",
+    body: "",
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+  const data = await res.json();
+  return JSON.parse(hexToString(data.reports[0].payload));
+};
+const waitFor = async (fn) => {
+  for (let i = 0; i < 60; i++) {
+    const data = await inspect();
+    if (fn(data)) return data;
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw Error("Rollup did not accept the expected transfer");
+};
+const inputBox = "0xEbE915623f5887426C23C89fbD1de5c497e0e08E";
+const initial = await inspect();
+assert.equal(initial.assets.token, token);
+assert.equal(initial.assets.portal, portal);
+for (const account of addresses.slice(0, 6)) {
+  const call = (address, functionName, ...args) =>
+    mined(client.writeContract({ account, address, functionName, args, abi }));
+  const who = account.toLowerCase();
+  const balance = initial.balances[who] || 0;
+  if (balance >= 20000) continue;
+  const amount = parseEther("30000");
+  if (
+    (await client.readContract({
+      address: token,
+      abi,
+      functionName: "balanceOf",
+      args: [account],
+    })) < amount
+  )
+    await call(token, "faucet");
+  await call(token, "approve", portal, amount);
+  await call(portal, "depositErc20Tokens", token, app, amount, "0x");
+  console.log("Deposited", who);
+}
+const funded = await waitFor((data) =>
+  addresses.slice(0, 6).every((p) => data.balances[p.toLowerCase()] >= 20000),
+);
+console.log("Deposits credited");
+if (process.argv[3] === "--withdraw") {
+  const account = addresses[0].toLowerCase();
+  const nonce = funded.withdrawals[account]?.length ?? 0;
+  await mined(
+    client.writeContract({
+      account,
+      address: inputBox,
+      abi,
+      functionName: "addInput",
+      args: [
+        app,
+        stringToHex(
+          JSON.stringify({
+            version: 1,
+            action: "withdraw",
+            nonce,
+            amount: String(parseEther("42")),
+          }),
+        ),
+      ],
+    }),
+  );
+  const state = await waitFor((data) => data.withdrawals[account]?.[nonce]);
+  console.log("Voucher", state.withdrawals[account][nonce]);
+}
