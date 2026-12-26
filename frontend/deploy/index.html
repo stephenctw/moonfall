@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Moonfall · Deploy with Dave</title>
+  <style>
+    body {
+      max-width: 740px;
+      margin: 6vh auto;
+      padding: 20px;
+      background: #102b34;
+      color: #f7f6eb;
+      font: 18px/1.5 system-ui;
+    }
+    pre,
+    output {
+      display: block;
+      overflow-wrap: anywhere;
+      white-space: pre-wrap;
+      background: #1c3c43;
+      padding: 18px;
+      border-radius: 12px;
+      font: 15px/1.65 monospace;
+      margin: 18px 0;
+    }
+    button {
+      font: inherit;
+      background: #a5edc5;
+      color: #133331;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 8px;
+      margin: 8px 8px 0 0;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+    }
+    strong {
+      color: #ffc679;
+    }
+  </style>
+  <h1 id="title">Moonfall · Dave PRT</h1>
+  <strong id="risk"></strong>
+  <pre id="plan"></pre>
+  <p>
+    The operator receives 4% of each stake in a filled room. This wallet cannot
+    be changed after deployment. The deployment has no sentries or emergency
+    withdrawal drive.
+  </p>
+  <p>
+    Have a funded validator ready for epoch zero. The first step checks the
+    selected network and simulates deployment.
+  </p>
+  <button id="check">Connect and check</button>
+  <button id="send" disabled>Deploy with MetaMask</button>
+  <output id="status" aria-live="polite">Waiting for wallet</output>
+  <script type="module" src="./wallet.js"></script>
+</html>

@@ -166,3 +166,5 @@ frontend/dist/
 .moonfall.sqlite3*
 backend/deployment.json
 frontend/.env*.local
+
+.moonfall/
