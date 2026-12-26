@@ -1,3 +1,5 @@
+import { record, mined } from "./transactions";
+import { readArchive } from "./archive";
 import {
   createPublicClient,
   createTestClient,
@@ -17,6 +19,7 @@ import {
   rpcUrl,
   nodeUrl,
   remote,
+  operator,
   portal,
   token,
   inputBox,
@@ -31,6 +34,7 @@ export const name = (p: string) =>
   p?.slice(0, 6) + "…" + p?.slice(-4);
 type MapText = Record<string, string>;
 export type Room = {
+  turn: number;
   id: string;
   players: string[];
   pending: string[];
@@ -41,6 +45,14 @@ export type Room = {
   challenges: number;
 };
 export type Lobby = {
+  page: number;
+  pageSize: number;
+  total: number;
+  locked: number;
+  nonce: number;
+  cleared: string[];
+  exists: boolean;
+  turns: Room[];
   now: number;
   profit: string;
   withdrawals: Record<
@@ -60,6 +72,7 @@ export type Lobby = {
   initial: number;
 };
 export type Game = {
+  replay?: string;
   id: string;
   moderator: string;
   fee: number;
@@ -78,7 +91,6 @@ export type Game = {
   alive: string[];
   roles: MapText;
   confirmed: string[];
-  commitments: MapText;
   interruption: { missing?: string };
   votes: MapText;
   moves: MapText;
@@ -91,7 +103,7 @@ export type Game = {
     turn: number;
     actor: string;
     action: string;
-    value: string | { target: string };
+    value: unknown;
   }[];
   result: {
     timeout?: "round" | "turn";
@@ -135,21 +147,25 @@ async function local(path: string, body: unknown) {
   if (!response.ok) throw Error(result.error);
   return result;
 }
-export async function inspect(game = "") {
-  if (!app) return local("inspect", { game });
+export async function inspect(game = "", cached?: Game, filters?: object) {
+  const query = filters ? "?" + JSON.stringify(filters) : undefined;
+  if (!app) return local("inspect", { game, query });
   const res = await fetch(nodeUrl + "/inspect/" + app, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
-    body: game,
+    signal: AbortSignal.timeout(10000),
+    body: query ?? game,
   });
   const { reports } = await res.json();
   if (!reports?.length) throw Error("Waiting for the Cartesi node");
   const data = JSON.parse(hexToString(reports[0].payload));
+  if (game && data.settled) return readArchive(nodeUrl, app, data, cached);
   if (!game) {
     if (
       data.assets?.chain !== chain.id ||
       data.assets?.token !== token.toLowerCase() ||
-      data.assets?.portal !== portal
+      data.assets?.portal !== portal ||
+      (operator && data.assets?.operator !== operator)
     )
       throw Error("Application token or network mismatch");
     data.now = Number((await rpc.getBlock()).timestamp);
@@ -165,15 +181,34 @@ export function sessionFor(g: Game, actor: string) {
     ? signer
     : undefined;
 }
-export function discardClosedSessions(games: Room[]) {
-  const closed = new Set(
-    games.filter((g) => g.phase === "closed").map((g) => g.id),
-  );
+export function storedRooms() {
+  const ids = new Set<string>();
+  for (const key of Object.keys(localStorage)) {
+    const [type, application, room] = key.split("/");
+    if (
+      type === "moonfall" &&
+      application === (app || "") &&
+      /^[a-z0-9-]{1,32}$/.test(room)
+    )
+      ids.add(room);
+  }
+  return Array.from(ids);
+}
+export function discardRoom(id: string) {
   for (const key of signers.keys())
-    if (closed.has(key.split("/")[1])) signers.delete(key);
+    if (key.split("/")[1] === id) signers.delete(key);
+  for (const key of Object.keys(localStorage)) {
+    const [type, application, room] = key.split("/");
+    if (
+      (type === "moonfall" || type === "moonfall-setup") &&
+      application === (app || "") &&
+      room === id
+    )
+      localStorage.removeItem(key);
+  }
 }
 async function freshSigner() {
-  if (remote) throw Error("Use manual signing on Sepolia");
+  if (remote) throw Error("Use manual signing on public networks");
   const { generatePrivateKey, privateKeyToAccount } =
     await import("viem/accounts");
   const signer = privateKeyToAccount(generatePrivateKey());
@@ -231,31 +266,34 @@ export async function send(
   optIn = false,
 ) {
   if (!app) return local("play", { actor, command });
-  const wallet = await walletFor(actor);
   const { action, game: id } = command;
   const key = scope(id, actor);
   if (action === "revoke") signers.delete(key);
+  const wallet = await walletFor(actor);
   const enrolling = optIn && (action === "create" || action === "join");
   const fresh = enrolling ? await freshSigner() : undefined;
   const signer =
     game?.id === id &&
     [
+      "draw",
       "deal",
       "confirm",
       "move",
       "kill",
-      "commit",
       "vote",
       "reveal",
       "audit",
     ].includes(action)
       ? sessionFor(game, actor)
       : undefined;
-  const input = fresh
-    ? { ...command, session: fresh.address.toLowerCase() }
-    : signer
-      ? { ...command, owner: actor }
-      : command;
+  const input =
+    action === "challenge" && game?.replay
+      ? { ...command, replay: game.replay }
+      : fresh
+        ? { ...command, session: fresh.address.toLowerCase() }
+        : signer
+          ? { ...command, owner: actor }
+          : command;
   const client = signer
     ? createWalletClient({
         chain,
@@ -269,7 +307,15 @@ export async function send(
     functionName: "addInput",
     args: [app, stringToHex(JSON.stringify(input))],
   });
+  const tx = {
+    hash,
+    who: actor,
+    label: action + " · " + id,
+    stage: "Submitted",
+  };
+  record(tx);
   const receipt = await rpc.waitForTransactionReceipt({ hash });
+  mined(tx, receipt);
   if (receipt.status !== "success") throw Error("Transaction reverted");
   if (fresh) signers.set(key, fresh);
 }

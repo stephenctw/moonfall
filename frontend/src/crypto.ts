@@ -10,14 +10,17 @@ const unpack = (s: string) =>
 const algorithm = { name: "ECDH", namedCurve: "P-256" };
 const storage = (id: string, who: string, pub: string) =>
   ["moonfall", app, id, who, pub].join("/");
-export async function register(id: string, who: string) {
+export async function register(id: string, who: string, legacy = false) {
   const pair = await api.generateKey(algorithm, true, ["deriveBits"]);
   const pub = hex(await api.exportKey("raw", pair.publicKey));
-  localStorage.setItem(
-    storage(id, who, pub),
-    JSON.stringify({ pub, key: await api.exportKey("jwk", pair.privateKey) }),
-  );
-  return pub;
+  const key = await api.exportKey("jwk", pair.privateKey);
+  localStorage.setItem(storage(id, who, pub), JSON.stringify({ pub, key }));
+  if (legacy) return pub;
+  const seed = await hash("moonfall-seed-v1", id, who, key.d!);
+  return { key: pub, commit: await hash("moonfall-commit-v1", id, who, seed) };
+}
+export function draw(g: Game, who: string) {
+  return hash("moonfall-seed-v1", g.id, who, mine(g, who).d);
 }
 function mine(g: Game, who: string) {
   const data = JSON.parse(
@@ -123,29 +126,6 @@ export async function victim(g: Game) {
 async function hash(...parts: (string | number)[]) {
   return hex(await api.digest("SHA-256", encoder.encode(parts.join(":"))));
 }
-export async function commit(g: Game, who: string, target: string) {
-  const turn = g.phase === "open" ? g.turn - 1 : g.turn;
-  const salt = await hash(
-    "moonfall-salt-v1",
-    g.id,
-    turn,
-    who,
-    reveal(g, who),
-    target,
-  );
-  return {
-    digest: await hash("moonfall-ballot-v1", g.id, turn, who, target, salt),
-    salt,
-  };
-}
-export async function opening(g: Game, who: string) {
-  for (const target of g.candidates) {
-    const { digest, salt } = await commit(g, who, target);
-    if (digest === g.commitments[who]) return { target, salt };
-  }
-  throw Error("Cannot recover this vote from the current game key.");
-}
-
 async function backupKey(password: string, salt: Uint8Array<ArrayBuffer>) {
   if (password.length < 12) throw Error("Use at least 12 characters.");
   const material = await api.importKey(

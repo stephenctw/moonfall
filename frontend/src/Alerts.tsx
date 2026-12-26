@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState } from "react";
+import type { Room } from "./network";
+import { duration } from "./Deadline";
+
+export function Alerts({ room, now }: { room?: Room; now: number }) {
+  const [enabled, setEnabled] = useState(false);
+  const context = useRef<AudioContext | undefined>(undefined);
+  const last = useRef("");
+  useEffect(
+    () => () => {
+      void context.current?.close();
+    },
+    [],
+  );
+  function toggle() {
+    if (!enabled) {
+      if ("AudioContext" in window) {
+        context.current ??= new AudioContext();
+        void context.current.resume();
+      }
+      if ("Notification" in window && Notification.permission === "default")
+        void Notification.requestPermission();
+    }
+    last.current = "";
+    setEnabled(!enabled);
+  }
+  useEffect(() => {
+    if (!enabled || !room) return;
+    const left = room.deadline - now;
+    const key = [
+      room.id,
+      room.turn,
+      left <= 10 ? 10 : left <= 30 ? 30 : 60,
+    ].join("/");
+    if (last.current === key || left <= 0) return;
+    last.current = key;
+    const audio = context.current;
+    if (audio) {
+      const tone = audio.createOscillator(),
+        gain = audio.createGain();
+      gain.gain.setValueAtTime(0.075, audio.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.28);
+      tone.frequency.value = left <= 10 ? 880 : 620;
+      tone.connect(gain).connect(audio.destination);
+      tone.start();
+      tone.stop(audio.currentTime + 0.3);
+    }
+    if (
+      document.hidden &&
+      "Notification" in window &&
+      Notification.permission === "granted"
+    ) {
+      try {
+        new Notification("Your turn in " + room.id, {
+          body: duration(left) + " remaining",
+          tag: "moonfall-" + room.id,
+        });
+      } catch {
+        /* Some browsers require a service worker. */
+      }
+    }
+  }, [enabled, room, now]);
+  return (
+    <button aria-pressed={enabled} onClick={toggle}>
+      Turn alerts · {enabled ? "on" : "off"}
+    </button>
+  );
+}

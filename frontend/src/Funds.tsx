@@ -1,3 +1,4 @@
+import { record, mined } from "./transactions";
 import { useState } from "react";
 import {
   encodeFunctionData,
@@ -17,6 +18,8 @@ import {
   portal,
   token,
   remote,
+  realFunds,
+  unit,
 } from "./deployment";
 import { rpc, walletFor, type Lobby } from "./network";
 
@@ -43,8 +46,23 @@ async function submit(account: Address, to: Address, data: Hex) {
     data,
     gas: (gas * 12n) / 10n,
   });
-  if ((await rpc.waitForTransactionReceipt({ hash })).status !== "success")
-    throw Error("Token transaction reverted");
+  const tx = {
+    hash,
+    who: account,
+    label:
+      to === token
+        ? "Approval"
+        : to === portal
+          ? "Deposit"
+          : to === inputBox
+            ? "Withdrawal"
+            : "Claim",
+    stage: "Submitted",
+  };
+  record(tx);
+  const receipt = await rpc.waitForTransactionReceipt({ hash });
+  mined(tx, receipt);
+  if (receipt.status !== "success") throw Error("Token transaction reverted");
 }
 
 async function check() {
@@ -140,7 +158,11 @@ export function Funds({
   who,
   busy,
   run,
+  history,
+  historyPage,
 }: {
+  history: number;
+  historyPage: (n: number) => void;
   lobby: Lobby;
   who: string;
   busy: boolean;
@@ -153,14 +175,7 @@ export function Funds({
   const available =
     BigInt(lobby.balances[who] || 0) * 10n ** 18n +
     BigInt(lobby.dust[who] || "0");
-  const locked = lobby.games.reduce(
-    (sum, g) =>
-      sum +
-      (g.phase !== "closed" && g.players.includes(who)
-        ? g.stake * (g.players[0] === who ? 5 : 1)
-        : 0),
-    0,
-  );
+  const locked = lobby.locked;
   const deployer = lobby.assets?.operator === who;
   const profit = BigInt(lobby.profit || "0");
   const transfer = (deposit: boolean, revenue = false) =>
@@ -197,7 +212,7 @@ export function Funds({
           version: 1,
           action: revenue ? "withdraw_profit" : "withdraw",
           amount: String(value),
-          nonce: withdrawals.length,
+          nonce: lobby.nonce,
         };
         await submit(
           owner,
@@ -215,7 +230,8 @@ export function Funds({
   return (
     <details className="funds">
       <summary>
-        Test CTSI · {formatEther(available)} available · {locked} locked
+        {realFunds ? "CTSI" : "Test CTSI"} · {formatEther(available)} available
+        · {locked} locked
       </summary>
       <p>
         Provisional rollup balance. Claim withdrawals after finality. Deposits
@@ -223,7 +239,7 @@ export function Funds({
       </p>
       <fieldset disabled={busy}>
         <label>
-          Amount in test CTSI
+          Amount in {unit}
           <input
             inputMode="decimal"
             value={amount}
@@ -235,13 +251,29 @@ export function Funds({
         {deployer && (
           <>
             <p>
-              Deployer revenue · {formatEther(profit)} test CTSI. Profit
+              Deployer revenue · {formatEther(profit)} {unit}. Profit
               withdrawals always pay {who}.
             </p>
             <button disabled={!profit} onClick={() => transfer(false, true)}>
               Request profit withdrawal
             </button>
           </>
+        )}
+        {lobby.nonce > lobby.pageSize && (
+          <div className="bar">
+            <button
+              disabled={!history}
+              onClick={() => historyPage(history - 1)}
+            >
+              Newer
+            </button>
+            <button
+              disabled={(history + 1) * lobby.pageSize >= lobby.nonce}
+              onClick={() => historyPage(history + 1)}
+            >
+              Older
+            </button>
+          </div>
         )}
         {withdrawals.map((record) => (
           <button

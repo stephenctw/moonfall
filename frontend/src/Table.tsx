@@ -1,3 +1,4 @@
+import { unit } from "./deployment";
 import { Backup } from "./Backup";
 import { Enrollment } from "./Enrollment";
 import { Deadline } from "./Deadline";
@@ -5,7 +6,7 @@ import { RoleSetup } from "./RoleSetup";
 import { Chat } from "./Chat";
 import { useEffect, useState } from "react";
 import { app, sessionFor, consensus, name, type Game } from "./network";
-import { commit, opening, role, seats, move, victim, reveal } from "./crypto";
+import { role, seats, move, victim, reveal } from "./crypto";
 
 const labels: Record<string, string> = {
   W: "Werewolf",
@@ -14,12 +15,12 @@ const labels: Record<string, string> = {
 };
 const titles: Record<string, string> = {
   lobby: "Gather the village",
+  draw: "Draw the moderator",
   deal: "Deal the roles",
   confirm: "Check your role",
   night: "Night falls",
   resolve: "Choose the victim",
   vote: "Village vote",
-  open: "Open sealed votes",
   reveal: "Reveal the fallen",
   audit: "Verify the match",
   closed: "Match archive",
@@ -46,7 +47,7 @@ export function Table({
   const cost = app ? Math.max(reserve, g.fee) : g.fee;
   const remaining = g.deadline - now;
   const inGrace = now >= g.due && remaining > 0;
-  const mod = g.moderator === who,
+  const mod = !!who && g.moderator === who,
     alive = g.alive.includes(who),
     member = !!g.keys[who],
     closed = g.phase === "closed";
@@ -111,12 +112,12 @@ export function Table({
   const expected = (
     {
       lobby: "waiting for players",
+      draw: "all six seats",
       deal: "moderator",
       confirm: "players",
       night: "living players",
       resolve: "moderator",
       vote: "living players",
-      open: "living players",
       reveal: name(g.victim),
       audit: "moderator",
     } as Record<string, string>
@@ -156,6 +157,26 @@ export function Table({
           <p>Challenges logged · {g.challenges.length}</p>
         </>
       );
+    if (
+      remaining <= 0 &&
+      app &&
+      mod &&
+      g.phase !== "audit" &&
+      Object.keys(g.roles).length &&
+      now < g.deadline + 330
+    )
+      return (
+        <button
+          onClick={() =>
+            play(
+              "audit",
+              Promise.resolve().then(() => reveal(g, who)),
+            )
+          }
+        >
+          Review expired turn · publish evidence
+        </button>
+      );
     if (remaining <= 0)
       return app ? (
         <button onClick={() => play("timeout")}>Submit timeout</button>
@@ -168,19 +189,44 @@ export function Table({
           disabled={busy}
           submit={(enabled) => play("join", undefined, enabled)}
         >
-          Join room {g.stake ? "· " + g.stake + " test CTSI" : ""}
+          Join room {g.stake ? "· " + g.stake + " " + unit : ""}
         </Enrollment>
+      );
+    if (g.phase === "draw" && g.pending.includes(who))
+      return (
+        <RoleSetup
+          key={g.turn}
+          g={g}
+          who={who}
+          busy={busy}
+          play={play}
+          action="draw"
+        />
       );
     if (g.phase === "deal" && mod)
       return (
-        <RoleSetup g={g} who={who} busy={busy} play={play} action="deal" />
+        <RoleSetup
+          key={g.turn}
+          g={g}
+          who={who}
+          busy={busy}
+          play={play}
+          action="deal"
+        />
       );
     if (g.phase === "confirm" && g.pending.includes(who)) {
       if (!secret) return <p>Checking your encrypted role…</p>;
       if (secret !== "W" && secret !== "V")
         return <p>Role could not be verified. Confirmation withheld.</p>;
       return (
-        <RoleSetup g={g} who={who} busy={busy} play={play} action="confirm" />
+        <RoleSetup
+          key={g.turn}
+          g={g}
+          who={who}
+          busy={busy}
+          play={play}
+          action="confirm"
+        />
       );
     }
     if (g.phase === "night" && alive && !g.moves[who]) {
@@ -202,17 +248,8 @@ export function Table({
           {order(g.alive, "Announce victim", (p) => play("kill", p))}
         </>
       );
-    if (g.phase === "vote" && alive && !g.commitments[who])
-      return order(g.candidates, "Seal vote", (p) =>
-        play(
-          "commit",
-          commit(g, who, p).then((v) => v.digest),
-        ),
-      );
-    if (g.phase === "open" && g.pending.includes(who))
-      return (
-        <button onClick={() => play("vote", opening(g, who))}>Open vote</button>
-      );
+    if (g.phase === "vote" && g.pending.includes(who))
+      return order(g.candidates, "Cast public vote", (p) => play("vote", p));
     if (
       (g.phase === "reveal" && who === g.victim) ||
       (g.phase === "audit" && mod)
@@ -246,10 +283,15 @@ export function Table({
           publish the evidence for review before settlement or forfeit the bond.
         </p>
       )}
+      {!g.moderator && !closed && (
+        <p>
+          Everyone stakes the same amount. All six seats contribute to the
+          moderator draw. Open your contribution when the room fills.
+        </p>
+      )}
       {g.phase === "vote" && (
         <p>
-          Seal your choice now. Return to open your vote once every player has
-          committed.
+          Everyone can see each vote as it arrives. You cannot change your vote.
         </p>
       )}
       {!closed && <Deadline g={g} who={who} now={now} />}
@@ -259,7 +301,12 @@ export function Table({
             <p>Waiting for {g.pending.map(name).join(", ")}</p>
           )}
           {g.capped ? (
-            <p>Round limit applies. No penalty for this shortened turn.</p>
+            <p>
+              Round limit applies.{" "}
+              {g.at_risk[who]
+                ? "Potential penalty · " + g.at_risk[who] + " " + unit
+                : "No absence penalty for this seat."}
+            </p>
           ) : (
             g.pending.includes(who) && (
               <p>
@@ -267,8 +314,8 @@ export function Table({
                   ? "Act now."
                   : "The final 30 seconds are a grace period."}{" "}
                 {g.at_risk[who]
-                  ? "Potential penalty · " + g.at_risk[who] + " test CTSI"
-                  : "No test credits currently at risk."}
+                  ? "Potential penalty · " + g.at_risk[who] + " " + unit
+                  : "No deposit currently at risk."}
               </p>
             )
           )}
@@ -282,11 +329,11 @@ export function Table({
 
       {g.stake > 0 && !closed && (
         <p>
-          Missed actions can forfeit your deposit. Server fee ·{" "}
-          {(g.stake * 4) / 100} CTSI per verified game. Estimated cost per seat
-          · {cost} CTSI. Estimated net for a winning villager
-          {(g.stake * 21) / 100 - cost}, winning wolf
-          {(g.stake * 84) / 100 - cost}. Actual gas costs can vary.
+          Missing a deadline forfeits your full deposit. Host fee ·{" "}
+          {(g.stake * 4) / 100} CTSI per seat once the room fills. Estimated
+          cost per seat · {cost} CTSI. Estimated net for a winning villager{" "}
+          {(g.stake * 16) / 100 - cost}, winning wolf{" "}
+          {(g.stake * 76) / 100 - cost}. Actual gas costs can vary.
           {cost * 3 > g.stake * 0.12 && (
             <strong> This room is below the current fee margin.</strong>
           )}
@@ -323,11 +370,11 @@ export function Table({
             {Object.keys(g.keys).map((p) => {
               const role = g.result.roles?.[p] || g.revealed[p];
               const done =
-                g.phase === "night"
-                  ? g.moves[p]
-                  : g.phase === "vote"
-                    ? g.commitments[p]
-                    : g.phase === "open"
+                g.phase === "draw"
+                  ? !g.pending.includes(p)
+                  : g.phase === "night"
+                    ? g.moves[p]
+                    : g.phase === "vote"
                       ? g.votes[p]
                       : g.phase === "confirm"
                         ? g.confirmed.includes(p)
@@ -338,11 +385,16 @@ export function Table({
                     {name(p)} {done ? "✓" : ""}
                   </h3>
                   <p>
-                    {p === g.moderator
-                      ? "Moderator"
-                      : labels[role] ||
-                        (g.alive.includes(p) ? "Alive" : "Fallen")}
+                    {!g.moderator
+                      ? "Awaiting draw"
+                      : p === g.moderator
+                        ? "Moderator"
+                        : labels[role] ||
+                          (g.alive.includes(p) ? "Alive" : "Fallen")}
                   </p>
+                  {g.phase === "vote" && g.votes[p] && (
+                    <p>Voted for {name(g.votes[p])}</p>
+                  )}
                 </article>
               );
             })}
@@ -383,7 +435,7 @@ export function Table({
                 {g.result.penalties?.[p]
                   ? "Penalty −" + g.result.penalties[p] + " · "
                   : ""}
-                {amount} test CTSI
+                {amount} {unit}
               </span>
             </div>
           ))}
@@ -432,11 +484,10 @@ function Replay({ g }: { g: Game }) {
               ? "Practice timer"
               : name(e.actor)}{" "}
             · {e.action}{" "}
-            {e.action === "kill" && typeof e.value === "string"
+            {(e.action === "kill" || e.action === "vote") &&
+            typeof e.value === "string"
               ? name(e.value)
-              : e.action === "vote" && typeof e.value === "object"
-                ? name(e.value.target)
-                : ""}{" "}
+              : ""}{" "}
             {e.action === "reveal" ? labels[g.revealed[e.actor]] : ""}
           </p>
         ))}

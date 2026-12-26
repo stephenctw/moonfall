@@ -1,3 +1,4 @@
+import { readArchive } from "./src/archive.ts";
 // Run against the local CLI devnet only. Use Anvil's unlocked test accounts.
 import {
   createPublicClient,
@@ -46,6 +47,23 @@ if (timeout) {
     ) + 1,
   );
 }
+async function archive() {
+  const response = await fetch(url + "/inspect/" + address, {
+    method: "POST",
+    body: room,
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+  const { reports } = await response.json();
+  if (!reports?.length) return;
+  const data = JSON.parse(hexToString(reports[0].payload));
+  if (data.settled) {
+    try {
+      return await readArchive(url, address, data);
+    } catch (e) {
+      if (e.message !== "Waiting for the settlement notice") throw e;
+    }
+  }
+}
 const hashes = [];
 for (const [account, command] of commands) {
   if (timeout && command.action === "move" && account === accounts[5]) {
@@ -77,6 +95,17 @@ for (const [account, command] of commands) {
       ],
     );
   }
+  if (command.action === "challenge") {
+    for (let i = 0; i < 100; i++) {
+      const game = await archive();
+      if (game) {
+        command.replay = game.replay;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+    assert.ok(command.replay, "Missing settlement notice");
+  }
   hashes.push(
     await wallet.writeContract({
       account,
@@ -93,19 +122,13 @@ await Promise.all(
 console.log(room, hashes.length, "inputs mined");
 for (let i = 0; i < 100; i++) {
   await new Promise((resolve) => setTimeout(resolve, 2000));
-  const response = await fetch(url + "/inspect/" + address, {
-    method: "POST",
-    body: room,
-    headers: { "Content-Type": "application/octet-stream" },
-  });
-  const { reports } = await response.json();
-  if (!reports?.length) continue;
-  const game = JSON.parse(hexToString(reports[0].payload));
+  const game = await archive();
+  if (!game) continue;
   if (game.challenges?.length) {
     if (honest) {
       assert.equal(game.result.status, "verified");
-      assert.equal(game.result.payouts[accounts[2]], 3025);
-      assert.equal(game.result.payouts.deployer, 100);
+      assert.equal(game.result.payouts[accounts[2]], 2900);
+      assert.equal(game.result.payouts.deployer, 600);
       console.log(
         "Verified player winnings and hosting fee",
         game.result.index,
@@ -113,8 +136,8 @@ for (let i = 0; i < 100; i++) {
       process.exit(0);
     }
     if (timeout) {
-      assert.deepEqual(game.result.penalties, { [accounts[5]]: 625 });
-      assert.equal(game.result.payouts[accounts[5]], 1875);
+      assert.deepEqual(game.result.penalties, { [accounts[5]]: 2500 });
+      assert.equal(game.result.payouts[accounts[5]], 0);
       assert.equal(game.result.missing, "night");
       assert.equal(game.history.filter((e) => e.action === "move").length, 4);
       console.log(

@@ -12,7 +12,7 @@ if (
     new URL(nodeUrl).protocol !== "https:")
 )
   throw Error("Public chat requires a wallet application and HTTPS");
-const port = app ? 5174 : 5173;
+const port = app ? 5174 : Number(process.env.MOONFALL_TEST_PORT || 5173);
 const server = new WebSocketServer({
   host: "127.0.0.1",
   port: port + 100,
@@ -25,7 +25,7 @@ async function member(room, actor) {
         headers: { "Content-Type": "application/octet-stream" },
         body: room,
       })
-    : await fetch("http://127.0.0.1:5173/inspect", {
+    : await fetch(`http://127.0.0.1:${port}/inspect`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ game: room }),

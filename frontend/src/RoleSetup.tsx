@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { deal } from "./crypto";
+import { draw, deal } from "./crypto";
 import { app, sessionFor, type Game } from "./network";
 
 // A room can be reopened while its InputBox transaction is still being
@@ -14,7 +14,7 @@ export function RoleSetup({
   g: Game;
   who: string;
   busy: boolean;
-  action: "deal" | "confirm";
+  action: "draw" | "deal" | "confirm";
   play: (action: string, value?: unknown) => Promise<boolean>;
 }) {
   const key = ["moonfall-setup", app, g.id, g.keys[who], g.turn, action].join(
@@ -26,7 +26,14 @@ export function RoleSetup({
   async function submit() {
     change("requesting");
     localStorage.setItem(key, "requested");
-    const ok = await play(action, action === "deal" ? deal(g) : undefined);
+    const ok = await play(
+      action,
+      action === "draw"
+        ? draw(g, who)
+        : action === "deal"
+          ? deal(g)
+          : undefined,
+    );
     change(ok ? "pending" : "retry");
   }
   useEffect(() => {
@@ -39,7 +46,12 @@ export function RoleSetup({
     const timer = setTimeout(() => change("retry"), 30000);
     return () => clearTimeout(timer);
   }, [state]);
-  const label = action === "deal" ? "role assignment" : "role confirmation";
+  const label =
+    action === "draw"
+      ? "draw opening"
+      : action === "deal"
+        ? "role assignment"
+        : "role confirmation";
   if (state === "retry")
     return (
       <>

@@ -50,10 +50,18 @@ try {
     }, accounts[i]);
   if (process.argv.includes("--earnings")) {
     for (const [i, amount] of [
-      [2, "525"],
-      [9, "100"],
+      [2, "400"],
+      [9, "600"],
     ]) {
       await seat(i);
+      await page
+        .getByRole("button", {
+          name:
+            accounts[i].slice(0, 6).toLowerCase() +
+            "…" +
+            accounts[i].slice(-4).toLowerCase(),
+        })
+        .waitFor();
       await page.locator(".funds summary").click();
       const profit = page.getByRole("button", {
         name: "Request profit withdrawal",
@@ -115,40 +123,63 @@ try {
     for (let i = 1; i <= 5; i++) {
       await seat(i);
       assert.equal(await optIn.isChecked(), false);
-      if (i === 5) await optIn.check();
+      if (i >= 4) await optIn.check();
       await page.getByRole("button", { name: "Join room" }).click();
       await page.getByText("Join chat", { exact: true }).waitFor();
     }
-    await page.getByText("Deal the roles").waitFor();
+    const checked = async (i) =>
+      page.waitForFunction(
+        (i) =>
+          document.querySelectorAll(".seats h3")[i]?.textContent.includes("✓"),
+        i,
+      );
+    await page.getByText("Draw the moderator").waitFor();
+    await checked(5);
     await page.evaluate(() => {
       window.denyNext = true;
     });
     await seat(0);
-    const retry = page.getByText("Retry role assignment");
+    const retry = page.getByText("Retry draw opening");
     await retry.waitFor();
     await page.waitForTimeout(4000);
     assert.equal(await page.evaluate(() => window.requests), 7);
     await retry.click();
-    await page.getByText("Check your role").waitFor();
-    for (let i = 1; i <= 5; i++) {
+    await checked(0);
+    for (let i = 1; i < 5; i++) {
       await seat(i);
-      if (i < 5)
-        await page.waitForFunction((count) => window.requests >= count, 8 + i);
-      await page.waitForFunction(() => !document.querySelector("aside"));
+      if (i < 4) await checked(i);
+    }
+    await page.waitForFunction(() =>
+      Array.from(document.querySelectorAll(".seats article p")).some(
+        (el) => el.textContent === "Moderator",
+      ),
+    );
+    const moderator = await page
+      .locator(".seats article p")
+      .evaluateAll((nodes) =>
+        nodes.findIndex((el) => el.textContent === "Moderator"),
+      );
+    if (moderator !== 4) await seat(moderator);
+    await page.getByText("Check your role").waitFor();
+    const players = [0, 1, 2, 3, 4, 5].filter((i) => i !== moderator);
+    for (const i of players) {
+      await seat(i);
+      if (i !== players.at(-1)) await checked(i);
     }
     await page.getByText("Night falls").waitFor();
+    await page.getByText(/Wallet activity.*Accepted/).waitFor();
     await page.getByText("Auto-sign on for this game").waitFor();
-    assert.equal(await page.evaluate(() => window.requests), 12);
+    assert.equal(await page.evaluate(() => window.requests), 15);
     await page
       .getByRole("button", { name: "Revoke auto-sign in MetaMask" })
       .click();
     await page.getByText("Manual signing · MetaMask").waitFor();
-    assert.equal(await page.evaluate(() => window.requests), 13);
+    assert.equal(await page.evaluate(() => window.requests), 16);
     await page.getByRole("button", { name: /Sleep|Hunt/ }).waitFor();
     if (await page.getByLabel("Target").count())
       await page.getByLabel("Target").selectOption({ index: 1 });
     await page.getByRole("button", { name: /Sleep|Hunt/ }).click();
-    await page.waitForFunction(() => window.requests === 14);
+    await page.waitForFunction(() => window.requests === 17);
     await page.waitForFunction(() => !document.querySelector("aside"));
     await page.getByRole("button", { name: /All rooms/ }).click();
     await page.getByPlaceholder("pine-hollow").fill("new-game");

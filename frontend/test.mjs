@@ -1,7 +1,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
-const url = "http://127.0.0.1:5173";
+const url = "http://127.0.0.1:" + (process.env.MOONFALL_TEST_PORT || 5173);
 const browser = await chromium.launch({
   args: [
     "--use-fake-device-for-media-stream",
@@ -50,6 +50,7 @@ async function chat(page, room) {
 async function match(scenario) {
   const page = await browser.newPage();
   const room = scenario + "-" + Date.now();
+  let moderator;
   const errors = [];
   page.setDefaultTimeout(6000);
   page.on("pageerror", (e) => errors.push(e.message));
@@ -78,12 +79,18 @@ async function match(scenario) {
     for (const [index, i] of alive.entries()) {
       await seat(i);
       await select(targets[index]);
-      await click("Seal vote");
-      assert.deepEqual((await inspect()).votes, {});
-    }
-    for (const i of alive) {
-      await seat(i);
-      await click("Open vote");
+      await click("Cast public vote");
+      const state = await inspect();
+      assert.equal(state.history.at(-1).action, "vote");
+      assert.equal(state.history.at(-1).value, address(targets[index]));
+      if (index < alive.length - 1) {
+        assert.equal(state.votes[address(i)], address(targets[index]));
+        await page
+          .locator(".seats article")
+          .nth(i)
+          .getByText(/Voted for/)
+          .waitFor();
+      }
     }
   };
   const night = async (alive, wolf, target, announced = target) => {
@@ -101,7 +108,7 @@ async function match(scenario) {
         );
       }
     }
-    await seat(0);
+    await seat(moderator);
     await page.waitForFunction(
       (expected) =>
         document.querySelector('[aria-label="Target"]')?.value === expected,
@@ -118,16 +125,19 @@ async function match(scenario) {
     await page.getByPlaceholder("pine-hollow").fill(room);
     await page.getByLabel("Seat deposit").selectOption("1");
     await page.getByLabel("Gas price").fill("0.666");
-    await page.getByText("Moderator bond · 25000 test CTSI").waitFor();
+    await page.getByText("Each seat · 5000 test CTSI").waitFor();
     await page.getByLabel("Gas price").fill("0.333");
-    await page.getByText("Moderator bond · 12500 test CTSI").waitFor();
+    await page.getByText("Each seat · 2500 test CTSI").waitFor();
     await click("Create room");
-    const players = [1, 2, 3, 4, 5];
-    for (const i of players) {
+    const all = [0, 1, 2, 3, 4, 5];
+    for (const i of all.slice(1)) {
       await seat(i);
       await click("Join room");
     }
-    await page.getByText("Deal the roles").waitFor();
+    await page.getByText("Draw the moderator").waitFor();
+    await page.waitForFunction(() =>
+      document.querySelectorAll(".seats h3")[5]?.textContent.includes("✓"),
+    );
     if (scenario === "village") {
       await chat(page, room);
       await page.getByText("Back up or restore this seat").click();
@@ -174,7 +184,12 @@ async function match(scenario) {
       assert.equal(response.status(), 200, await response.text());
       await page.waitForFunction(() => !document.querySelector("aside"));
     }
-    await automatic(0, "deal");
+    for (const i of all.slice(0, 5)) await automatic(i, "draw");
+    const drawn = await inspect();
+    moderator = all.find((i) => address(i) === drawn.moderator);
+    assert.notEqual(moderator, undefined);
+    const players = all.filter((i) => i !== moderator);
+    if (moderator !== 4) await automatic(moderator, "deal");
     await page.getByText("Check your role").waitFor();
     const wolves = [];
     for (const i of players) {
@@ -193,7 +208,7 @@ async function match(scenario) {
     const [wolf] = wolves;
     const [a, b, c, d] = players.filter((i) => i !== wolf);
     await page
-      .getByText("Potential penalty · 625 test CTSI", { exact: false })
+      .getByText("Potential penalty · 2500 test CTSI", { exact: false })
       .waitFor();
     assert.match(
       await page.locator(".deadline").innerText(),
@@ -260,7 +275,7 @@ async function match(scenario) {
       const turn = (await inspect()).turn;
       await ballot(alive, [wolf, b, wolf, b]);
       const tied = await inspect();
-      assert.equal(tied.turn, turn + 2);
+      assert.equal(tied.turn, turn + 1);
       assert.equal(tied.phase, "vote");
       assert.deepEqual(tied.votes, {});
       assert.deepEqual(
@@ -277,20 +292,20 @@ async function match(scenario) {
       );
       await reveal(wolf);
     }
-    await seat(0);
+    await seat(moderator);
     await click("Run verification");
     const { result } = await inspect();
     assert.equal(result.status, cheated ? "invalid" : "verified");
     assert.equal(result.winner, cheated ? "" : scenario);
-    assert.equal(result.payouts[address(0)], cheated ? 0 : 12800);
-    assert.equal(result.payouts.deployer, cheated ? undefined : 100);
+    assert.equal(result.payouts[address(moderator)], cheated ? 0 : 2800);
+    assert.equal(result.payouts.deployer, 600);
     assert.equal(
       result.payouts[address(wolf)],
-      cheated ? 5000 : scenario === "wolf" ? 4600 : 0,
+      cheated ? 2880 : scenario === "wolf" ? 4400 : 0,
     );
     assert.equal(
       result.payouts[address(killed)],
-      cheated ? 5000 : scenario === "wolf" ? 1875 : 3025,
+      cheated ? 2880 : scenario === "wolf" ? 1800 : 2900,
     );
     if (cheated) {
       await page.getByText(/Wrong victim/).waitFor();
@@ -310,18 +325,30 @@ async function match(scenario) {
     assert.deepEqual(challenged.result, result);
     await click("Release test credits");
     await page.getByText("Practice credits released").waitFor();
-    const settled = (await inspect("")).balances;
-    for (const i of [0, ...players]) {
+    const afterRelease = await inspect("");
+    assert(!afterRelease.games.some((g) => g.id === room));
+    assert.deepEqual(Object.keys(await inspect()).sort(), [
+      "id",
+      "now",
+      "settled",
+    ]);
+    assert.equal(
+      await page.evaluate(
+        (id) =>
+          Object.keys(localStorage).some((key) => key.split("/")[2] === id),
+        room,
+      ),
+      false,
+    );
+    const settled = afterRelease.balances;
+    for (const i of all) {
       const p = address(i);
       assert.equal(
         settled[p],
-        (initial[p] ?? 100000) - (i ? 2500 : 12500) + result.payouts[p],
+        (initial[p] ?? 100000) - 2500 + result.payouts[p],
       );
     }
-    assert.equal(
-      settled.deployer ?? 0,
-      (initial.deployer ?? 0) + (cheated ? 0 : 100),
-    );
+    assert.equal(settled.deployer ?? 0, (initial.deployer ?? 0) + 600);
     const duplicate = await page.request.post(url + "/play", {
       data: { actor: address(wolf), command: { game: room, action: "settle" } },
     });

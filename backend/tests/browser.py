@@ -1,20 +1,26 @@
 """Run browser scenarios with fresh practice balances and a temporary chat relay."""
 
+import os
 import subprocess
+import tempfile
 import threading
+from pathlib import Path
 
+from backend import local
 from backend.local import Handler, PracticeServer
 
 
 def run():
+    port = int(os.environ.get("MOONFALL_TEST_PORT", "15173"))
+    env = dict(os.environ, MOONFALL_TEST_PORT=str(port))
     with (
-        PracticeServer(("127.0.0.1", 5173), Handler) as server,
-        subprocess.Popen(["node", "frontend/relay.mjs"]) as relay,
+        PracticeServer(("127.0.0.1", port), Handler) as server,
+        subprocess.Popen(["node", "frontend/relay.mjs"], env=env) as relay,
     ):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            subprocess.run(["node", "frontend/test.mjs"], check=True)
+            subprocess.run(["node", "frontend/test.mjs"], check=True, env=env)
             if relay.poll() is not None:
                 raise RuntimeError("Practice relay exited during the tests")
         finally:
@@ -24,4 +30,19 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    with tempfile.TemporaryDirectory(prefix="moonfall-browser-") as directory:
+        local.root = Path(directory)
+        subprocess.run(
+            [
+                "npm",
+                "run",
+                "build",
+                "--prefix",
+                "frontend",
+                "--",
+                "--outDir",
+                directory,
+            ],
+            check=True,
+        )
+        run()
