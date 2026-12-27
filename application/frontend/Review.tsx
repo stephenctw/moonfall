@@ -110,7 +110,7 @@ function Inspector({ g, snapshot, chain, withdrawal }: Props) {
             target="_blank"
             rel="noreferrer"
             href={
-              "https://github.com/stephenctw/cartesi-werewolf-example/blob/main/application/backend/" +
+              "https://github.com/stephenctw/moonfall/blob/main/application/backend/" +
               file +
               ".py"
             }

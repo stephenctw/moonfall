@@ -10,7 +10,7 @@ class DevnetTest(TestCase):
     def test_ansi_deployment_marker_does_not_pick_validator(self):
         app = "0x" + "01" * 20
         log = (
-            "✔ \033[36mcartesi-werewolf-example\033[39m contract deployed at "
+            "✔ \033[36mmoonfall\033[39m contract deployed at "
             f"\033[36m{app}\033[39m\r\n✔ validator challenger 0x{'02' * 20}"
         )
         self.assertEqual(devnet.DEPLOYED.search(devnet.ANSI.sub("", log))[1], app)

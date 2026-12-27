@@ -300,7 +300,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
         " · " +
         pending.id +
         " · Moonfall"
-      : "Moonfall · Werewolf";
+      : "Moonfall";
   }, [pending, now]);
   const next =
     g?.id === id

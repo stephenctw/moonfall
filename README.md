@@ -1,6 +1,6 @@
-# Moonfall · Cartesi Werewolf
+# Moonfall
 
-**Build a decentralized game with Python and React.** Classic seats one wolf, four villagers and a moderator. Pack adds a nine-seat, zero-stake variant. Devnet, Sepolia and Ethereum mainnet send moves through Cartesi’s InputBox to the Python game in the Cartesi Machine.
+**Moonfall is a multiplayer Werewolf game built with Python, React and Cartesi Rollups.** Classic seats one wolf, four villagers and a moderator. Pack adds a nine-seat, zero-stake variant. Devnet, Sepolia and Ethereum mainnet send moves through Cartesi’s InputBox to the Python game in the Cartesi Machine.
 
 [Developer quickstart](docs/customizing.md) · [Interactive rules](docs/game-flow.html) · [Printable guide](docs/game-flow.pdf) · [Game map](docs/game-map.png) · [Operations and recovery](docs/operations.md)
 
@@ -9,10 +9,12 @@
 Use Linux or WSL with Node.js 24, npm, Python 3.11+, flock and Docker with Compose, Buildx and riscv64 emulation. Start Docker, then run
 
 ```sh
+git clone https://github.com/stephenctw/moonfall.git
+cd moonfall
 ./start devnet
 ```
 
-Open [Moonfall](http://127.0.0.1:5174/) when Vite is ready. `./start` is equivalent. The old `local` and `demo` commands now start the same stack. The first run downloads dependencies and builds the machine. The launcher starts Anvil, Rollups contracts, a Dave validator, an ERC-20 mock, the timeout keeper, chat and the UI. It deposits 30,000 mCTSI per local seat via the Portal on a fresh chain. No wallet setup is needed for bots. **Use a trusted machine and network.** Docker publishes port 6751 with unlocked development accounts. Keep it firewalled. Never send real assets to development addresses.
+Open [Moonfall](http://127.0.0.1:5174/) when Vite is ready. `./start` is equivalent. The old `local` and `demo` commands now start the same stack. The first run downloads dependencies and builds the machine. The Docker Compose project is `moonfall`. The launcher starts Anvil, Rollups contracts, a Dave validator, an ERC-20 mock, the timeout keeper, chat and the UI. It deposits 30,000 mCTSI per local seat via the Portal on a fresh chain. No wallet setup is needed for bots. **Use a trusted machine and network.** Docker publishes port 6751 with unlocked development accounts. Keep it firewalled. Never send real assets to development addresses.
 
 Local rebuilds reuse the image when its inputs and saved artifacts still match. Use `MOONFALL_REBUILD=1 ./start` to rebuild. Public deployments always build separately. Ctrl+C stops the stack. Treat local balances and matches as disposable. To attach to a node you already started, run `./start devnet 0xAPPLICATION`. This funds low balances and leaves the existing node running on exit. See `.moonfall/devnet.log` for the managed CLI output. For a quick check without Docker, run `./start test`.
 
@@ -274,7 +276,7 @@ For focused runs after setup, use `python3 -m unittest discover` or `node --test
 
 - `./start soak` runs five minutes with 24 active rooms per batch. Use `./start soak --seconds 3600 --rooms 64` for an hour. It interleaves encrypted matches, alternates honest and dishonest moderators, challenges every settlement and checks that rooms, sessions and locks clear. It logs input rate, retained receipts, accounting difference and process peak RSS (KiB on Linux) every 30 seconds. The rate includes test data generation and Python execution in memory. It does not measure blockchain throughput. Compact receipts intentionally accumulate to prevent room name reuse.
 - `./start test-recovery` starts disposable practice servers on loopback ports. It kills one during a night and another after a payment commits but before the HTTP response. It restores the temporary SQLite journal and checks that retries cannot duplicate a move or payment. The default suite includes this test.
-- After [Reproduce a dispute](#reproduce-a-dispute), leave the disposable devnet running and run `./start test-node-recovery 0xAPP dusk-ROOMNUMBER` with the actual room ID from the proof check. This command **restarts the local Docker container** `cartesi-werewolf-example-rollups_node-1`. It requires local Anvil, a settled dispute proof, and no active games. It compares the receipt, accounting and lobby before and after, and validates the proof again. The database and validators stay running.
+- After [Reproduce a dispute](#reproduce-a-dispute), leave the disposable devnet running and run `./start test-node-recovery 0xAPP dusk-ROOMNUMBER` with the actual room ID from the proof check. This command **restarts the local Docker container** `moonfall-rollups_node-1`. It requires local Anvil, a settled dispute proof, and no active games. It compares the receipt, accounting and lobby before and after, and validates the proof again. The database and validators stay running.
 
 ### Read-only Sepolia integration
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The scripted vandal cannot compute subsequent checkpoints itself.
 set -euo pipefail
-project="${COMPOSE_PROJECT_NAME:-cartesi-werewolf-example}"
+project="${COMPOSE_PROJECT_NAME:-moonfall}"
 source_node="$project-prt-node-challenger-1"
 target_node="$project-prt-node-vandal-1"
 base=/var/lib/cartesi-rollups-node/snapshots/checkpoints

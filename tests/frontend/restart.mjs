@@ -30,7 +30,7 @@ proof();
 const before = await snapshot();
 assert.equal(before[1].difference, "0");
 assert.equal(before[2].total, 0, "Cannot restart with active rooms");
-const name = "cartesi-werewolf-example-rollups_node-1";
+const name = "moonfall-rollups_node-1";
 const id = docker("inspect", "--format", "{{.Id}}", name);
 assert.match(id, /^[a-f0-9]{64}$/);
 assert.equal(
@@ -40,7 +40,7 @@ assert.equal(
     '{{index .Config.Labels "com.docker.compose.project"}}',
     id,
   ),
-  "cartesi-werewolf-example",
+  "moonfall",
 );
 console.log("Restarting local Rollups Node", name);
 docker("restart", id);

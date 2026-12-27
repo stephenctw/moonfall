@@ -15,7 +15,7 @@ from pathlib import Path
 ADDRESS = r"0x[0-9a-fA-F]{40}"
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 DEPLOYED = re.compile(
-    r"cartesi-werewolf-example contract deployed at (" + ADDRESS + ")"
+    r"moonfall contract deployed at (" + ADDRESS + ")"
 )
 LOG = Path(".moonfall/devnet.log")
 

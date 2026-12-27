@@ -116,7 +116,7 @@ case "${1:-devnet}" in
    export PATH="$MOONFALL_SDK_PATH"
    args=(-c cartesi.toml)
    if [[ $1 == dispute ]]; then args+=(-c dispute.toml); fi
-   exec cartesi run --prt --block-time 1 --epoch-length 60 --project-name cartesi-werewolf-example "${args[@]}" ;;
+   exec cartesi run --prt --block-time 1 --epoch-length 60 --project-name moonfall "${args[@]}" ;;
  verify)
    prepare_python
    app="${2:?Pass the fresh dispute devnet application address}"
