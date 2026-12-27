@@ -45,6 +45,7 @@ A first ballot can have a discussion window. The guest rejects votes before `vot
 - For a new action, define who may act, what happens at timeout and what replay should verify. Add the button, command handling and a test for an invalid or repeated submission. Keep time and randomness reproducible from recorded inputs.
 - For optional auto-signing, [session-actions.json](../application/session-actions.json) is shared by the guest and browser. Leave financial operations, challenges and new enrollments under wallet control.
 - For reward changes, update the estimates and copy shown to players as well as the Python allocation. Test that payouts plus the host fee equal the amount locked. The [economics matrix](../tests/backend/test_matrix.py) checks this across stakes and sets of forfeiting players.
+- For a Pack ability, start with the [player guide](pack.md). Edit the legal order and private report in [pack.py](../application/backend/pack.py) and the client choices and moderator response in [pack.ts](../application/frontend/pack.ts). Check [PackTurn.tsx](../application/frontend/PackTurn.tsx) and [Guide.tsx](../application/frontend/Guide.tsx) for player-facing changes. The browser cannot determine the winner by itself. The guest replays the encrypted inputs after the moderator opens the evidence.
 - For a different player count, start from [Pack](../application/backend/pack.py) and [its tests](../tests/backend/test_pack.py). Review Classic and Pack assumptions in the draw, replay, reward math, [waiting relay](../infrastructure/networking/waiting.mjs), and lobby UI. Those are still specific to this game.
 
 ## Trying your changes on a chain
@@ -56,3 +57,17 @@ Follow [Local Cartesi and MetaMask](../README.md#local-cartesi-and-metamask) whe
 Choose **Announce the wrong villager** under **Catch a cheating moderator** on Devnet. Open **Developer console** and find the first `kill` command in **Inputs**. The actor is the moderator and the value is the announced victim. In **Outputs**, find the response to `audit` and compare the violation's expected and actual addresses. **Disputes** shows the verification result and any player challenges. Use the replay slider to inspect the move that caused the discrepancy.
 
 The browser controller in [bots.ts](../application/frontend/bots.ts) chooses actions. The [devnet transport](../infrastructure/cartesi/devnet.ts) uses funded Anvil wallets, checks InputAdded events and waits for the corresponding game notices. Run `./start test-devnet` with the local stack running to exercise all five modes.
+
+## Testing Pack changes
+
+Run these from the project root after setup.
+
+```sh
+python3 -m unittest tests.backend.test_pack_matrix tests.backend.test_pack tests.backend.test_pack_finance
+node_modules/.bin/node --test tests/frontend/pack.test.mjs tests/frontend/speech.test.mjs
+```
+
+The rule matrix enumerates survivor combinations, attack priority, legal potion and shot outcomes, and invalid targets. The registry tests submit encrypted commands through the normal game entry point. The wallet integration test generates browser orders, passes them to Python and challenges a completed game. Use `./start test` for the full local suite and `./start devnet --test` for actual InputBox transactions on local Anvil.
+
+
+Pack economics are in [pack-economy.json](../application/backend/pack-economy.json). The Python guest calculates returns in [rewards.py](../application/backend/rewards.py). The room form and relay use [economy.ts](../application/economy.ts). The gas allowance is a client estimate and the guest checks the declared margin. Update examples and expected amounts together when tuning payouts. Rebuild the image before accepting paid games.
