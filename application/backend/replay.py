@@ -6,6 +6,7 @@ from infrastructure.validation import require
 
 from .crypto import decrypt, drawn_wolf, private
 from .game import Game, Phase
+from .pack import assignment, check_dawn
 from .rules import winning_side
 
 
@@ -14,6 +15,8 @@ def replay_start(game):
     replay = Game(
         game.id, "" if game.draw_commits else game.moderator, game.stake, game.fee
     )
+    replay.capacity = game.capacity
+    replay.discussion = game.discussion
     replay.legacy_ties = game.legacy_ties
     replay.legacy_reveals = game.legacy_reveals
     replay.transition(Phase.LOBBY, game.history[0]["time"])
@@ -44,7 +47,13 @@ def verify(game, secret):
     violations = []
     expected = None
     invalid_hunt = False
-    if sorted(roles.values()) != ["V"] * 4 + ["W"]:
+    orders = {}
+    if game.capacity == 9:
+        if roles != assignment(game, secret):
+            violations.append(
+                {"actor": mod, "reason": "Wrong role assignment", "turn": 3}
+            )
+    elif sorted(roles.values()) != ["V"] * 4 + ["W"]:
         violations.append(
             {"actor": mod, "reason": "Invalid role distribution", "turn": 1}
         )
@@ -60,7 +69,16 @@ def verify(game, secret):
             target = decrypt(
                 key, replay.keys[actor], f"{game.id}:move:{replay.round}:{actor}", value
             )
-            if roles[actor] == "W":
+            if game.capacity == 9 and roles[actor] != "V":
+                chosen = (
+                    replay.seats[int(target)] if target in list("01234567") else None
+                )
+                valid_order = chosen in replay.alive and chosen != actor
+                if valid_order:
+                    orders[actor] = chosen
+                else:
+                    invalid_hunt = True
+            elif roles[actor] == "W":
                 target = replay.seats[int(target)] if target in list("01234") else None
                 if target in replay.alive and target != actor:
                     expected = target
@@ -91,6 +109,13 @@ def verify(game, secret):
                     }
                 )
         if action == "kill":
+            if game.capacity == 9:
+                problem = check_dawn(replay, roles, orders, value, key)
+                if problem and not invalid_hunt:
+                    violations.append(
+                        {"actor": mod, "reason": problem, "turn": replay.turn}
+                    )
+                orders = {}
             if expected and expected != value:
                 violations.append(
                     {

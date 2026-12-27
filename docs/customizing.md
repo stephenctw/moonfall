@@ -19,7 +19,7 @@ The [customization test](../tests/backend/test_customization.py) temporarily use
 
 ## Follow a vote
 
-The selected target stays in the browser until the player presses **Cast public vote**. The Python backend receives a command shaped like this one. Your room, target and turn will differ.
+A first ballot can have a discussion window. The guest rejects votes before `vote_opens`. Subsequent revotes start immediately. The selected target stays in the browser until the player presses **Cast public vote**. The Python backend receives a command shaped like this one. Your room, target and turn will differ.
 
 ```json
 {
@@ -45,7 +45,7 @@ The selected target stays in the browser until the player presses **Cast public 
 - For a new action, define who may act, what happens at timeout and what replay should verify. Add the button, command handling and a test for an invalid or repeated submission. Keep time and randomness reproducible from recorded inputs.
 - For optional auto-signing, [session-actions.json](../application/session-actions.json) is shared by the guest and browser. Leave financial operations, challenges and new enrollments under wallet control.
 - For reward changes, update the estimates and copy shown to players as well as the Python allocation. Test that payouts plus the host fee equal the amount locked. The [economics matrix](../tests/backend/test_matrix.py) checks this across stakes and sets of forfeiting players.
-- For a different player count, review the six-seat assumptions in the draw, replay, reward math, [waiting relay](../infrastructure/networking/waiting.mjs), and lobby UI. Those are still specific to this game.
+- For a different player count, start from [Pack](../application/backend/pack.py) and [its tests](../tests/backend/test_pack.py). Review Classic and Pack assumptions in the draw, replay, reward math, [waiting relay](../infrastructure/networking/waiting.mjs), and lobby UI. Those are still specific to this game.
 
 ## Trying your changes on a chain
 

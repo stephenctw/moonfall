@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { stringToHex, type Address } from "viem";
 import { app, chatUrl, unit } from "../deployment/deployment";
 import { provider } from "../wallet/client";
-import { cleanName, available, nameHelp } from "./names";
+import { validInvite, cleanName, available, nameHelp, avatars } from "./names";
 import { usePlayerName } from "./players";
 import { Enrollment } from "../sessions/Enrollment";
 import { duration } from "./duration";
 
 export type WaitingRoom = {
+  capacity: number;
+  discussion: number;
+  invited?: string[];
+  avatars: Record<string, string>;
   id: string;
   stake: number;
   fee: number;
@@ -18,7 +22,10 @@ export type WaitingRoom = {
   starting: number;
 };
 type Action = "create" | "join" | "leave" | "begin";
-type Terms = Pick<WaitingRoom, "id" | "stake" | "fee" | "revision">;
+type Terms = Pick<
+  WaitingRoom,
+  "id" | "stake" | "fee" | "revision" | "capacity" | "discussion" | "invited"
+>;
 
 type Roster = Record<string, string>;
 const storageKey = "moonfall-names/" + (app?.toLowerCase() || "practice");
@@ -87,7 +94,13 @@ export function useWaiting(who: string) {
               /^[a-z0-9-]{1,32}$/.test(r.id) &&
               Array.isArray(r.players) &&
               r.players.length > 0 &&
-              r.players.length <= 6 &&
+              validInvite(r.invited, r.capacity) &&
+              [6, 9].includes(r.capacity) &&
+              [0, 15, 30, 60].includes(r.discussion) &&
+              (r.capacity === 6 || !r.stake) &&
+              r.avatars &&
+              r.players.every((p) => avatars.includes(r.avatars[p])) &&
+              r.players.length <= r.capacity &&
               new Set(r.players).size === r.players.length &&
               r.players.every(
                 (p) => typeof p === "string" && /^0x[0-9a-f]{40}$/.test(p),
@@ -151,8 +164,9 @@ export function useWaiting(who: string) {
   async function reserve(
     action: Action,
     who: string,
-    { id, stake, fee, revision }: Terms,
+    { id, stake, fee, revision, capacity, discussion, invited = [] }: Terms,
     rawName = "",
+    avatar = "",
   ) {
     if (!who) throw Error("Connect MetaMask first");
     if (!/^[a-z0-9-]{1,32}$/.test(id))
@@ -189,6 +203,10 @@ export function useWaiting(who: string) {
       fee,
       revision,
       nickname,
+      capacity,
+      discussion,
+      avatar,
+      invited.join(","),
       challenge,
     ].join(" / ");
     const signature =
@@ -225,6 +243,10 @@ export function useWaiting(who: string) {
           fee,
           revision,
           nickname,
+          capacity,
+          discussion,
+          avatar,
+          invited,
           signature,
         }),
       );
@@ -248,7 +270,7 @@ export function Waiting({
   disabled: boolean;
   nameField: React.ReactNode;
   onAction: (a: "join" | "leave") => void;
-  onStart: (auto: boolean) => void;
+  onStart: (auto: boolean, password?: string) => void;
 }) {
   const name = usePlayerName();
   const [now, set] = useState(() => Math.floor(Date.now() / 1000));
@@ -257,27 +279,35 @@ export function Waiting({
     return () => clearInterval(t);
   }, []);
   const member = room.players.includes(who),
-    full = room.players.length === 6,
+    full = room.players.length === room.capacity,
     host = room.players[0] === who;
   return (
     <>
       <div className="phase">
         <small>Waiting room · {room.id}</small>
-        <h1>{full ? "Six seats ready" : "Gather the village"}</h1>
+        <h1>
+          {full
+            ? room.capacity === 6
+              ? "Six seats ready"
+              : "Nine seats ready"
+            : "Gather the village"}
+        </h1>
       </div>
       <div className="layout play">
         <section className="village">
           <div className="bar">
             <h2>Reservations</h2>
-            <small>{room.players.length}/6 ready</small>
+            <small>
+              {room.players.length}/{room.capacity} ready
+            </small>
           </div>
           <div className="seats">
-            {Array.from({ length: 6 }, (_, i) => {
+            {Array.from({ length: room.capacity }, (_, i) => {
               const actor = room.players[i];
               return actor ? (
                 <article className="seat" key={actor}>
                   <h3>
-                    {name(actor)}
+                    {room.avatars[actor]} {name(actor)}
                     {actor === who ? " · You" : ""}
                   </h3>
                   {room.names[actor] && (
@@ -306,7 +336,7 @@ export function Waiting({
               ? "A wallet message verifies reservations without spending gas. "
               : ""}
             Keep this tab connected. The first seat starts registration when all
-            six are ready.
+            seats are ready. Discussion · {room.discussion}s.
           </p>
           {room.starting ? (
             <p role="status">
@@ -334,7 +364,10 @@ export function Waiting({
                   Leave room
                 </button>
               ) : (
-                !full && (
+                !full &&
+                (room.invited?.length && !room.invited.includes(who) ? (
+                  <p>Rematch · Only invited wallets can reserve here.</p>
+                ) : (
                   <>
                     {nameField}
                     <button
@@ -344,7 +377,7 @@ export function Waiting({
                       Join room
                     </button>
                   </>
-                )
+                ))
               )}
               {disabled && (
                 <p>

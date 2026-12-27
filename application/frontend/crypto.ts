@@ -32,7 +32,14 @@ export async function register(id: string, who: string, legacy = false) {
 export function draw(g: Game, who: string) {
   return hash("moonfall-seed-v1", g.id, who, mine(g, who).d);
 }
-function mine(g: Game, who: string) {
+export function hasSeat(g: Game, who: string) {
+  try {
+    return !!mine(g, who);
+  } catch {
+    return false;
+  }
+}
+function mine(g: Pick<Game, "id" | "keys">, who: string) {
   const keys = temporary.get(g.id);
   if (keys) {
     const key = keys.get(g.keys[who]);
@@ -94,7 +101,13 @@ async function exchange(
       )
     );
   }
-  const box = unpack(kind === "role" ? g.roles[p] : g.moves[p]);
+  const box = unpack(
+    kind === "role"
+      ? g.roles[p]
+      : kind.startsWith("vision:")
+        ? g.visions[p]
+        : g.moves[p],
+  );
   try {
     return new TextDecoder().decode(
       await api.decrypt(
@@ -111,6 +124,23 @@ export const seats = (g: Game) =>
   Object.keys(g.keys).filter((p) => p !== g.moderator);
 export async function deal(g: Game) {
   const players = seats(g);
+  if (g.capacity === 9) {
+    const fields = [
+      "moonfall-pack-v1",
+      g.id,
+      reveal(g, g.moderator),
+      ...players.flatMap((p) => [p, g.keys[p]]),
+    ];
+    const boxes: Record<string, string> = {};
+    for (const [i, r] of Array.from("WWSCHVVV").entries()) {
+      const index = Number(
+        BigInt("0x" + (await hash(...fields, i))) % BigInt(players.length),
+      );
+      const [p] = players.splice(index, 1);
+      boxes[p] = await exchange(g, g.moderator, p, "role", r);
+    }
+    return boxes;
+  }
   const draw = await hash(
     "moonfall-draw-v1",
     g.id,
@@ -136,7 +166,7 @@ export async function victoryCheck(g: Game) {
   const roles = await Promise.all(
     g.alive.map((p) => exchange(g, g.moderator, p, "role")),
   );
-  if (roles.some((r) => r !== "W" && r !== "V")) return "finish";
+  if (roles.some((r) => !validRole(g, r))) return "finish";
   const wolves = roles.filter((r) => r === "W").length;
   return wolves === 0 || wolves >= roles.length - wolves
     ? "finish"
@@ -175,7 +205,11 @@ async function backupKey(password: string, salt: Uint8Array<ArrayBuffer>) {
     ["encrypt", "decrypt"],
   );
 }
-export async function backup(g: Game, who: string, password: string) {
+export async function backup(
+  g: Pick<Game, "id" | "keys">,
+  who: string,
+  password: string,
+) {
   const salt = crypto.getRandomValues(new Uint8Array(16)),
     iv = crypto.getRandomValues(new Uint8Array(12));
   const additionalData = encoder.encode(storage(g.id, who, g.keys[who]));
@@ -223,4 +257,46 @@ export async function restore(
   );
   if (hex(await api.exportKey("raw", point)) !== pub) throw Error("Wrong key");
   localStorage.setItem(id, JSON.stringify({ pub, key }));
+}
+
+export function validRole(g: Game, r: string) {
+  return r.length === 1 && (g.capacity === 9 ? "WVSCH" : "WV").includes(r);
+}
+export async function resolvePack(g: Game) {
+  const live = g.alive,
+    players = seats(g),
+    offset = (g.round - 1) % live.length;
+  const roles: Record<string, string> = {},
+    targets: Record<string, string> = {},
+    visions: Record<string, string> = {};
+  for (const p of live) {
+    roles[p] = await exchange(g, g.moderator, p, "role");
+    const order = await exchange(g, g.moderator, p, "move:" + g.round);
+    const target = players[Number(order)];
+    if (target !== p && live.includes(target)) targets[p] = target;
+  }
+  const wolf = [...live.slice(offset), ...live.slice(0, offset)].find(
+    (p) => roles[p] === "W" && targets[p],
+  );
+  const prey = wolf && targets[wolf];
+  const fallen: string[] = [];
+  if (prey && !live.some((p) => roles[p] === "C" && targets[p] === prey)) {
+    fallen.push(prey);
+    if (roles[prey] === "H" && targets[prey]) fallen.push(targets[prey]);
+  }
+  for (const p of live) {
+    const answer =
+      roles[p] === "S" && targets[p]
+        ? roles[targets[p]] === "W"
+          ? "W"
+          : "V"
+        : "-";
+    visions[p] = await exchange(g, g.moderator, p, "vision:" + g.round, answer);
+  }
+  return { fallen, visions };
+}
+export async function vision(g: Game, p: string) {
+  const order = await exchange(g, p, p, "move:" + g.round);
+  const answer = await exchange(g, p, p, "vision:" + g.round);
+  return { target: seats(g)[Number(order)], answer };
 }

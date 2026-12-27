@@ -2,11 +2,12 @@ import { type Game, type Room } from "./model";
 
 import { duration } from "../../infrastructure/networking/duration";
 export { duration };
-type TimedRoom = Pick<Room, "deadline" | "pending">;
+type TimedRoom = Pick<Room, "deadline" | "pending" | "vote_opens">;
 
 export function urgency(room: TimedRoom, who: string, now: number) {
   const left = room.deadline - now;
-  if (left <= 0 || !room.pending.includes(who)) return "";
+  if (now < room.vote_opens || left <= 0 || !room.pending.includes(who))
+    return "";
   if (left <= 10) return "critical";
   if (left <= 30) return "urgent";
   if (left <= 60) return "warning";

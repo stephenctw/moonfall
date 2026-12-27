@@ -19,7 +19,11 @@ export function useDiscussion(snapshot?: Snapshot) {
     if (phase === "night")
       text = "Night " + round + ". Send your orders in secret.";
     if (phase === "check")
-      text = name(victim!) + " has been eliminated. Their role stays hidden.";
+      text = !victim
+        ? "Everyone survived."
+        : (game?.fallen?.includes(victim)
+            ? game.fallen.map(name).join(" and ")
+            : name(victim)) + " eliminated. Roles stay hidden.";
     if (phase === "closed")
       text =
         game?.result.status === "incomplete"
@@ -64,6 +68,23 @@ export function useDiscussion(snapshot?: Snapshot) {
     talking: !!discussion && finished !== discussion.turn,
     send: (line: Line) => {
       const answer = discussion && reply(line.text, discussion.choices, name);
+      if (
+        answer &&
+        discussion &&
+        game &&
+        game.pending.includes(answer.actor) &&
+        game.candidates.includes(line.actor) &&
+        messages.some(
+          (m) =>
+            m.actor === line.actor &&
+            reply(m.text, discussion.choices, name)?.actor === answer.actor,
+        )
+      ) {
+        discussion.choices[answer.actor] = line.actor;
+        answer.text =
+          name(line.actor) +
+          ", you keep pointing at me. Why? Now I suspect you.";
+      }
       log((old) => [...old, line, ...(answer ? [answer] : [])].slice(-100));
     },
   };

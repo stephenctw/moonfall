@@ -6,24 +6,20 @@ import { Deadline } from "./Deadline";
 import { Controls } from "./Controls";
 import { Chat } from "../../infrastructure/networking/Chat";
 import { useEffect, useState } from "react";
-import { type Game } from "./model";
+import { type Game, type Lobby } from "./model";
 import { sessionFor } from "../../infrastructure/sessions/signers";
 import { usePlayerName } from "../../infrastructure/networking/players";
 import { consensus } from "../../infrastructure/cartesi/network";
-import { role, victim } from "./crypto";
+import { Scene, labels, Vision, actions } from "./Scene";
+import { hasSeat, role, victim } from "./crypto";
 
-const labels: Record<string, string> = {
-  W: "Werewolf",
-  V: "Villager",
-  "?": "Invalid role",
-};
 const titles: Record<string, string> = {
   lobby: "Register your seat",
   draw: "Draw the moderator",
   deal: "Deal the roles",
   confirm: "Check your role",
   night: "Night falls",
-  resolve: "Announce the victim",
+  resolve: "Resolve night orders",
   vote: "Village vote",
   check: "Check for victory",
   audit: "Verify the match",
@@ -31,6 +27,9 @@ const titles: Record<string, string> = {
 };
 export function Table({
   reserve,
+  avatars,
+  watch,
+  withdrawal,
   blocked,
   now,
   g,
@@ -39,11 +38,19 @@ export function Table({
   busy,
 }: {
   reserve: number;
+  avatars?: Record<string, string>;
+  watch: boolean;
+  withdrawal?: Lobby["withdrawals"][string][number];
   blocked: boolean;
   now: number;
   g: Game;
   who: string;
-  play: (a: string, v?: unknown, optIn?: boolean) => Promise<boolean>;
+  play: (
+    a: string,
+    v?: unknown,
+    optIn?: boolean,
+    password?: string,
+  ) => Promise<boolean>;
   busy: boolean;
 }) {
   const name = usePlayerName();
@@ -70,7 +77,7 @@ export function Table({
         .catch((e) => {
           if (active) set(String(e));
         });
-    if (mod && g.phase === "resolve")
+    if (mod && g.capacity !== 9 && g.phase === "resolve")
       victim(g)
         .then((p) => {
           if (active) pick(p || "");
@@ -92,14 +99,15 @@ export function Table({
     const timer = setInterval(poll, 5000);
     return () => clearInterval(timer);
   }, [closed]);
+  const missing = member && !closed && !hasSeat(g, who);
   const options =
-    remaining <= 0
+    missing || remaining <= 0 || now < g.vote_opens
       ? []
       : g.phase === "vote" && g.pending.includes(who)
         ? g.candidates
-        : g.phase === "night" && alive && !g.moves[who] && secret === "W"
+        : g.phase === "night" && alive && !g.moves[who] && actions[secret]
           ? g.alive.filter((p) => p !== who)
-          : g.phase === "resolve" && mod
+          : g.phase === "resolve" && mod && g.capacity !== 9
             ? g.alive
             : [];
   const fees = g.stake > 0 && !closed && (
@@ -117,6 +125,7 @@ export function Table({
   );
   return (
     <>
+      <Scene g={g} />
       <div className={"phase " + g.phase}>
         <small>
           <Icon id={g.phase === "vote" ? "sun" : "moon"} /> {g.id} / Round{" "}
@@ -132,8 +141,8 @@ export function Table({
       )}
       {!g.moderator && !closed && (
         <p>
-          Everyone stakes the same amount. All six seats contribute to the
-          moderator draw. Open your contribution when the room fills.
+          Everyone stakes the same amount. All seats contribute to the moderator
+          draw. Open your contribution when the room fills.
         </p>
       )}
       {g.phase === "vote" && (
@@ -184,7 +193,15 @@ export function Table({
       {g.phase === "lobby" && fees}
       <div className="layout play">
         <Village
-          {...{ g, who, options: busy ? [] : options, target, pick, labels }}
+          {...{
+            g,
+            who,
+            options: busy ? [] : options,
+            target,
+            pick,
+            labels,
+            avatars,
+          }}
         />
         <div className="side">
           <article id="turn-controls" tabIndex={-1}>
@@ -196,36 +213,48 @@ export function Table({
                 ? "Moderator"
                 : labels[g.result.roles?.[who] || secret] ||
                   secret ||
-                  name(who)}
+                  (who ? name(who) : "Public table")}
             </h2>
             {!closed && member && (
               <p className="objective">
                 {mod
-                  ? "Announce the wolf’s target and verify the match."
+                  ? "Resolve the night orders and verify the match."
                   : secret === "W"
                     ? "Reach parity with the villagers to win."
                     : secret === "V"
-                      ? "Find and vote out the wolf."
+                      ? "Find and vote out every wolf."
                       : ""}
               </p>
             )}
-            <fieldset disabled={busy}>
-              <Controls
-                {...{
-                  g,
-                  who,
-                  play,
-                  busy,
-                  blocked,
-                  now,
-                  secret,
-                  chain,
-                  target,
-                  pick,
-                  options,
-                }}
-              />
-            </fieldset>
+            {secret === "S" && <Vision g={g} who={who} />}
+            {missing ? (
+              <aside role="alert">
+                {mod ? "Moderator disconnected. " : ""}Restore your encrypted
+                backup below to resume. The clock keeps running.
+              </aside>
+            ) : (
+              <fieldset disabled={busy}>
+                {watch ? (
+                  <p>Watching public actions only</p>
+                ) : (
+                  <Controls
+                    {...{
+                      g,
+                      who,
+                      play,
+                      busy,
+                      blocked,
+                      now,
+                      secret,
+                      chain,
+                      target,
+                      pick,
+                      options,
+                    }}
+                  />
+                )}
+              </fieldset>
+            )}
           </article>
           {member && !closed && <Chat room={g.id} who={who} />}
           {g.phase !== "lobby" && fees && (
@@ -304,7 +333,7 @@ export function Table({
         </article>
       )}
 
-      <Replay g={g} chain={chain} />
+      <Replay g={g} chain={chain} withdrawal={withdrawal} />
     </>
   );
 }

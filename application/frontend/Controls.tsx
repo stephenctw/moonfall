@@ -2,7 +2,8 @@ import { app, unit } from "../../infrastructure/deployment/deployment";
 import { usePlayerName } from "../../infrastructure/networking/players";
 import { Enrollment } from "../../infrastructure/sessions/Enrollment";
 import { RoleSetup } from "./RoleSetup";
-import { seats, move, reveal } from "./crypto";
+import { validRole, resolvePack, seats, move, reveal } from "./crypto";
+import { actions } from "./Scene";
 import type { Game } from "./model";
 
 export function Controls({
@@ -20,7 +21,12 @@ export function Controls({
 }: {
   g: Game;
   who: string;
-  play: (a: string, v?: unknown, optIn?: boolean) => Promise<boolean>;
+  play: (
+    a: string,
+    v?: unknown,
+    optIn?: boolean,
+    password?: string,
+  ) => Promise<boolean>;
   busy: boolean;
   blocked: boolean;
   now: number;
@@ -62,7 +68,7 @@ export function Controls({
   const expected = (
     {
       lobby: "waiting for players",
-      draw: "all six seats",
+      draw: "all seats",
       deal: "moderator",
       confirm: "players",
       night: "living players",
@@ -142,7 +148,9 @@ export function Controls({
       <Enrollment
         stake={g.stake}
         disabled={busy || blocked}
-        submit={(enabled) => play("join", undefined, enabled)}
+        submit={(enabled, password) =>
+          play("join", undefined, enabled, password)
+        }
       >
         Register seat {g.stake ? "· " + g.stake + " " + unit : ""}
       </Enrollment>
@@ -171,7 +179,7 @@ export function Controls({
     );
   if (g.phase === "confirm" && g.pending.includes(who)) {
     if (!secret) return <p>Checking your encrypted role…</p>;
-    if (secret !== "W" && secret !== "V")
+    if (!validRole(g, secret))
       return <p>Role could not be verified. Confirmation withheld.</p>;
     return (
       <RoleSetup
@@ -189,11 +197,17 @@ export function Controls({
       return (
         <button onClick={() => play("move", move(g, who, "-"))}>Sleep</button>
       );
-    if (secret === "W")
-      return order("Hunt", (p) =>
+    if (validRole(g, secret))
+      return order(actions[secret], (p) =>
         play("move", move(g, who, String(seats(g).indexOf(p)))),
       );
   }
+  if (g.phase === "resolve" && mod && g.capacity === 9)
+    return (
+      <button onClick={() => play("kill", resolvePack(g))}>
+        Resolve orders and send reports
+      </button>
+    );
   if (g.phase === "resolve" && mod)
     return (
       <>
@@ -201,6 +215,8 @@ export function Controls({
         {order("Announce victim", (p) => play("kill", p))}
       </>
     );
+  if (g.phase === "vote" && now < g.vote_opens)
+    return <p>Discuss suspects · Voting opens in {g.vote_opens - now}s</p>;
   if (g.phase === "vote" && g.pending.includes(who))
     return order("Cast public vote", (p) => play("vote", p));
   if (g.phase === "check" && mod)

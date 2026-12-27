@@ -1,4 +1,7 @@
+import { History, remember, rememberSettled } from "./History";
 import { Guide, Icon } from "./Village";
+import { Ambience } from "./Scene";
+import { Invite, Avatar, useProfile } from "./Social";
 import { Alerts } from "./Alerts";
 import { Transactions } from "../../infrastructure/wallet/Transactions";
 import { Funds } from "../../infrastructure/tokens/Funds";
@@ -32,9 +35,12 @@ import { useRegistration } from "../../infrastructure/wallet/useRegistration";
 import { retainUntilFinal } from "../../infrastructure/cartesi/safety";
 import { Table } from "./Game";
 import { duration, urgency } from "./Deadline";
+import { downloadSeat } from "./Backup";
 import { register } from "./crypto";
 import "./theme.css";
 
+const query = new URLSearchParams(location.search);
+const initial = query.get("room") ?? "";
 const playDevnet = import.meta.env.MODE === "devnet" && app && !remote;
 function nextSeat(game: Game) {
   if (game.phase === "lobby") return demos.find((p) => !game.keys[p]);
@@ -42,7 +48,10 @@ function nextSeat(game: Game) {
 }
 function App({ menu }: { menu?: React.ReactNode }) {
   const [who, choose] = useState(app ? "" : demos[0]),
-    [id, open] = useState(""),
+    [id, open] = useState(/^[a-z0-9-]{1,32}$/.test(initial) ? initial : ""),
+    [capacity, size] = useState(6),
+    [discussion, talk] = useState(app ? 30 : 0),
+    [avatar, decorate] = useState(""),
     [g, setGame] = useState<Game>(),
     [released, release] = useState(""),
     [lookup, search] = useState(""),
@@ -58,13 +67,19 @@ function App({ menu }: { menu?: React.ReactNode }) {
     [history, historyPage] = useState(0),
     [mine, show] = useState(false);
   const waiting = useWaiting(who);
+  const watch = id === initial && query.get("watch") === "1";
+  const profile = useProfile(id, !!g && g.id === id);
+
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const alias = aliases[who] ?? "";
   const nameField = (
-    <NameField
-      value={alias}
-      change={(s) => setAliases({ ...aliases, [who]: s })}
-    />
+    <>
+      <Avatar value={avatar} change={decorate} />
+      <NameField
+        value={alias}
+        change={(s) => setAliases({ ...aliases, [who]: s })}
+      />
+    </>
   );
   const registration = useRegistration(gas, rate);
   const { budget, reserve, lag } = registration;
@@ -123,8 +138,10 @@ function App({ menu }: { menu?: React.ReactNode }) {
         });
         if (!active) return;
         for (const cleared of data.cleared) {
-          if (app) void retainUntilFinal(cleared).catch(() => {});
-          else discardRoom(cleared);
+          if (app) {
+            void rememberSettled(cleared, who).catch(() => {});
+            void retainUntilFinal(cleared).catch(() => {});
+          } else discardRoom(cleared);
         }
         if (page !== data.page) turnPage(data.page);
         list(data);
@@ -143,6 +160,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
             open("");
             return;
           }
+          if (detail?.phase === "closed") remember(detail, who);
           cached = detail;
           setGame(detail);
         }
@@ -184,7 +202,14 @@ function App({ menu }: { menu?: React.ReactNode }) {
     return run(async () => {
       const terms =
         action === "create"
-          ? { id: room.trim().toLowerCase(), stake, fee, revision: "new" }
+          ? {
+              id: room.trim().toLowerCase(),
+              stake,
+              fee,
+              revision: "new",
+              capacity,
+              discussion,
+            }
           : reserved;
       if (!terms) throw Error("Room unavailable");
       await waiting.reserve(
@@ -192,6 +217,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
         who,
         terms,
         action === "leave" ? "" : alias,
+        avatar,
       );
       open(action === "leave" ? "" : terms.id);
       if (action === "create") edit("");
@@ -201,6 +227,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
     action: string,
     value?: unknown,
     optIn = false,
+    password?: string,
     start?: WaitingRoom,
   ) {
     return run(async () => {
@@ -214,15 +241,27 @@ function App({ menu }: { menu?: React.ReactNode }) {
       if (action === "create" || action === "join") {
         if (
           action === "create" &&
-          (!start || start.players.length !== 6 || start.players[0] !== who)
+          (!start ||
+            start.players.length !== start.capacity ||
+            start.players[0] !== who)
         )
-          throw Error("Six reservations are required");
+          throw Error("All reservations are required");
         await registration.verifyMargin(debit);
         if (start) {
           const view = await inspect("", undefined, { room: game });
           if (view.exists) throw Error("This room name is already in use");
           await waiting.reserve("begin", who, start);
         }
+      }
+      const payload = ["join", "create"].includes(action)
+        ? await register(game, who, action === "join" && !!g?.moderator)
+        : await value;
+      if (password && (action === "join" || action === "create")) {
+        const pub =
+          typeof payload === "string"
+            ? payload
+            : (payload as { key: string }).key;
+        await downloadSeat({ id: game, keys: { [who]: pub } }, who, password);
       }
       await send(
         who,
@@ -231,11 +270,11 @@ function App({ menu }: { menu?: React.ReactNode }) {
           game,
           action,
           stake: debit,
+          capacity: start?.capacity ?? g?.capacity,
+          discussion: start?.discussion ?? g?.discussion,
           fee: start?.fee ?? (action === "join" ? g!.fee : 0),
           turn: action === "create" ? 1 : g?.turn,
-          value: ["join", "create"].includes(action)
-            ? await register(game, who, action === "join" && !!g?.moderator)
-            : await value,
+          value: payload,
         },
         g,
         optIn,
@@ -267,7 +306,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
     g?.id === id
       ? nextSeat(g)
       : reserved &&
-        (reserved.players.length === 6
+        (reserved.players.length === reserved.capacity
           ? reserved.players[0]
           : demos.find((p) => !reserved.players.includes(p)));
   const games = lobby?.games || [];
@@ -288,6 +327,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
               : "Local practice"}
         </small>
         <div className="wallet">
+          <Ambience />
           {who && <Alerts key={who} room={pending} now={now} />}
           {who && lobby && (
             <span>
@@ -344,6 +384,9 @@ function App({ menu }: { menu?: React.ReactNode }) {
           ))}
         </details>
       )}
+      {app && who && !id && (
+        <History key={"history-" + who} who={who} open={open} />
+      )}
       {app && who && <Transactions who={who} />}
       {app && who && lobby && who in lobby.balances && !id && (
         <Funds key={who} {...{ who, lobby, busy, run, history, historyPage }} />
@@ -385,25 +428,75 @@ function App({ menu }: { menu?: React.ReactNode }) {
             )}
             <Guide />
           </div>
+          <Invite key={id} id={id} />
+          {app &&
+            !watch &&
+            g?.id === id &&
+            g.phase === "closed" &&
+            Object.keys(g.keys).length === g.capacity &&
+            g.keys[who] && (
+              <details>
+                <summary>Rematch with friends</summary>
+                <p>
+                  Reserve a new room for the same wallets. On-chain registration
+                  remains public. Share the new invite with your table. Everyone
+                  registers again and roles are redrawn.
+                </p>
+                {nameField}
+                <button
+                  disabled={busy || !waiting.online}
+                  onClick={() =>
+                    run(async () => {
+                      const next = "again-" + crypto.randomUUID().slice(0, 20);
+                      await waiting.reserve(
+                        "create",
+                        who,
+                        {
+                          id: next,
+                          stake: g.stake,
+                          fee: g.fee,
+                          capacity: g.capacity,
+                          discussion: g.discussion,
+                          invited: Object.keys(g.keys),
+                          revision: "new",
+                        },
+                        alias,
+                        avatar,
+                      );
+                      open(next);
+                    })
+                  }
+                >
+                  Create rematch
+                </button>
+              </details>
+            )}
           <PlayerNames.Provider
-            value={reserved?.names ?? waiting.rosters.get(id) ?? {}}
+            value={
+              reserved?.names ?? profile?.names ?? waiting.rosters.get(id) ?? {}
+            }
           >
             {g?.id === id ? (
               <Table
                 key={id + who}
                 blocked={unsafe(g.stake)}
-                {...{ g, who, play, busy, now, reserve }}
+                withdrawal={watch ? undefined : lobby?.withdrawals[who]?.[0]}
+                avatars={reserved?.avatars ?? profile?.avatars}
+                watch={watch}
+                {...{ g, who: watch ? "" : who, play, busy, now, reserve }}
               />
             ) : reserved ? (
               <Waiting
                 key={id + who}
                 room={reserved}
                 nameField={nameField}
-                who={who}
+                who={watch ? "" : who}
                 busy={busy || !waiting.online}
                 disabled={unsafe(reserved.stake) || !who}
                 onAction={reserveRoom}
-                onStart={(opt) => play("create", undefined, opt, reserved)}
+                onStart={(opt, password) =>
+                  play("create", undefined, opt, password, reserved)
+                }
               />
             ) : (
               <p>
@@ -416,9 +509,9 @@ function App({ menu }: { menu?: React.ReactNode }) {
       ) : (
         <>
           <section className="hero">
-            <small>Werewolf · Six seats</small>
+            <small>Werewolf · 6 or 9 seats</small>
             <h1>Find the wolf.</h1>
-            <p>Four villagers. One wolf. One moderator.</p>
+            <p>Classic has one wolf. Pack has two.</p>
             <Guide demo={!!playDevnet} />
           </section>
           {menu}
@@ -505,15 +598,16 @@ function App({ menu }: { menu?: React.ReactNode }) {
                   >
                     <div>
                       {r.id}
+                      {r.invited?.length ? " · Rematch" : ""}
                       <p>
-                        {r.players.length}/6 ready ·{" "}
+                        {r.players.length}/{r.capacity} ready ·{" "}
                         {r.stake ? r.stake + " " + unit : "Free"}
                       </p>
                     </div>
                     <small>
                       {r.starting
                         ? "Starting"
-                        : r.players.length === 6
+                        : r.players.length === r.capacity
                           ? "Ready"
                           : "Waiting"}{" "}
                       →
@@ -543,7 +637,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
                   <div>
                     {r.id}
                     <p>
-                      {r.players.length}/6 ·{" "}
+                      {r.players.length}/{r.capacity} ·{" "}
                       {r.stake ? r.stake + " " + unit : "Free"}{" "}
                       {r.challenges ? "· Challenged" : ""}
                       {r.deadline > 0 && (
@@ -566,7 +660,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
                   </div>
                   <div className="occupancy">
                     <div aria-hidden="true">
-                      {Array.from({ length: 6 }, (_, i) => (
+                      {Array.from({ length: r.capacity }, (_, i) => (
                         <i
                           key={i}
                           className={i < r.players.length ? "filled" : ""}
@@ -594,10 +688,40 @@ function App({ menu }: { menu?: React.ReactNode }) {
               </label>
               <label>
                 Seat deposit
-                <select value={level} onChange={(e) => tier(+e.target.value)}>
+                <select
+                  disabled={capacity === 9}
+                  value={level}
+                  onChange={(e) => tier(+e.target.value)}
+                >
                   {[0, 1, 2].map((n) => (
                     <option value={n} key={n}>
                       {n ? n * minimum + " " + unit : "Free"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Table size
+                <select
+                  value={capacity}
+                  onChange={(e) => {
+                    size(+e.target.value);
+                    if (+e.target.value === 9) tier(0);
+                  }}
+                >
+                  <option value="6">Classic · Six seats</option>
+                  <option value="9">Pack · Nine seats · Free</option>
+                </select>
+              </label>
+              <label>
+                Discussion before voting
+                <select
+                  value={discussion}
+                  onChange={(e) => talk(+e.target.value)}
+                >
+                  {[0, 15, 30, 60].map((s) => (
+                    <option key={s} value={s}>
+                      {s ? s + " seconds" : "Immediate voting"}
                     </option>
                   ))}
                 </select>
@@ -647,7 +771,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
                 </>
               )}
               <p>
-                Reserve seats off-chain. No gas or stake until six are ready and
+                Reserve seats off-chain. No gas or stake until all are ready and
                 registration begins.
               </p>
               <button

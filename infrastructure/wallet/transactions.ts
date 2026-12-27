@@ -13,6 +13,9 @@ export type Tx = {
   who: string;
   label: string;
   stage: string;
+  sent?: number;
+  minedAt?: number;
+  gasWei?: string;
   index?: string;
   block?: string;
 };
@@ -44,8 +47,8 @@ export function record(tx: Tx) {
   const existing = rows[index];
   if (existing && final.includes(existing.stage)) return;
   try {
-    if (index === -1) rows.unshift(tx);
-    else rows[index] = tx;
+    if (index === -1) rows.unshift({ sent: Date.now(), ...tx });
+    else rows[index] = { ...existing, ...tx };
     localStorage.setItem(store, JSON.stringify(rows.slice(0, 40)));
   } catch {
     /* Storage may be disabled. */
@@ -68,6 +71,8 @@ export function mined(tx: Tx, receipt: TransactionReceipt) {
   record({
     ...tx,
     block: String(receipt.blockNumber),
+    minedAt: Date.now(),
+    gasWei: String(receipt.gasUsed * receipt.effectiveGasPrice),
     index: event?.args.index.toString(),
     stage:
       receipt.status !== "success"

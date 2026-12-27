@@ -64,6 +64,14 @@ export function discuss(
           label +
           ".";
       else text = "That split helped the wolf. I'm switching to " + label + ".";
+    } else if (!victim) {
+      text = "Nobody fell. I still want " + label + " to explain their vote.";
+    } else if (accuser === target) {
+      text =
+        label + " accused me yesterday. Are they trying to finish the job?";
+    } else if (old === target) {
+      text =
+        "I called out " + label + " yesterday and nothing has changed my mind.";
     } else if (i === 0) {
       text = pick([
         name(victim) +

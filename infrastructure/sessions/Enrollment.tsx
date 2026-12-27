@@ -8,11 +8,12 @@ export function Enrollment({
   stake,
 }: {
   disabled: boolean;
-  submit: (optIn: boolean) => void;
+  submit: (optIn: boolean, password?: string) => void;
   children: React.ReactNode;
   stake: number;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [password, protect] = useState("");
   const [enabled, enable] = useState(false);
   return (
     <>
@@ -27,7 +28,11 @@ export function Enrollment({
         {children}
       </button>
       {app && (
-        <dialog ref={dialog} aria-labelledby="sign-title">
+        <dialog
+          onClose={() => protect("")}
+          ref={dialog}
+          aria-labelledby="sign-title"
+        >
           <small>First game transaction</small>
           <h2 id="sign-title">Signing for this game</h2>
           <p>
@@ -61,11 +66,25 @@ export function Enrollment({
               Anvil test gas and is unavailable on public networks.
             </p>
           )}
+          <label>
+            Optional backup passphrase
+            <input
+              type="password"
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => protect(e.target.value)}
+            />
+          </label>
+          <p>
+            Enter at least 12 characters to download an encrypted seat key
+            before signing. Keep the file for the successful registration.
+            Losing your browser data without a backup can cost your stake.
+          </p>
           <button
-            disabled={disabled}
+            disabled={disabled || (!!password && password.length < 12)}
             onClick={() => {
               dialog.current?.close();
-              submit(enabled && !remote);
+              submit(enabled && !remote, password);
             }}
           >
             Continue to MetaMask

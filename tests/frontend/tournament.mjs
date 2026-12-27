@@ -38,7 +38,7 @@ const event = parseAbiItem(
   "event CommitmentJoined(bytes32 indexed commitment, bytes32 finalStateHash,address indexed submitter)",
 );
 const vandal = "0x02484cb50aac86eae85610d6f4bf026f30f6627d"; // CLI devnet account 21
-for (let n = 0; n < 140; n++) {
+for (let n = 0; n < 300; n++) {
   const logs = await rpc.getLogs({ address: tournament, fromBlock: 0n, event });
   const bad = logs.find((l) => l.args.submitter.toLowerCase() === vandal);
   const honest = logs.find((l) => l.args.submitter.toLowerCase() !== vandal);

@@ -19,7 +19,7 @@ def payouts(g):
     stake = g.stake
     amounts = {p: g.locked(p) for p in g.keys}
     mod = g.moderator
-    if len(g.keys) < 6:
+    if not stake or len(g.keys) < g.capacity:
         return amounts
     # All percentages use the gross buy-in. Six equal deposits fund 576%
     # in seat returns and 24% in host fees. Keep legacy practice excess intact.

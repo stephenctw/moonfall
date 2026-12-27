@@ -35,13 +35,14 @@ async function checkLocal() {
   )
     throw Error("Bot play requires ./start devnet on localhost");
 }
-export async function localAccounts() {
+export async function localAccounts(capacity = 6) {
   await checkLocal();
   const accounts = (await wallet.getAddresses())
-    .slice(0, 6)
+    .slice(0, capacity)
     .map((a) => a.toLowerCase());
-  if (accounts.length !== 6)
-    throw Error("Six unlocked Anvil accounts required");
+  if (accounts.length !== capacity)
+    throw Error("More unlocked Anvil accounts required");
+  if (capacity === 9) return accounts;
   for (const who of accounts) {
     const lobby = await inspect("", undefined, { who });
     if (!(lobby.balances[who] >= 2500))

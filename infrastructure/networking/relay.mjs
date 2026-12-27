@@ -1,4 +1,5 @@
 // Loopback only. No transcripts, audio files or game commands.
+import { profileStore } from "./profiles.mjs";
 import { waitingRelay } from "./waiting.mjs";
 import { WebSocketServer, WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
@@ -40,9 +41,11 @@ async function inspect(room) {
   if (!response.ok || game.error) throw Error("Inspect unavailable");
   return game;
 }
+const profiles = profileStore(app);
 const waiting = waitingRelay(
   app,
   async (id) => (await inspect("?" + JSON.stringify({ room: id }))).exists,
+  profiles.save,
 );
 async function member(room, actor) {
   const game = await inspect(room);
@@ -58,6 +61,10 @@ server.on("connection", (socket, req) => {
         )
   )
     return socket.close();
+  if (/^\/profiles\/[a-z0-9-]{1,32}$/.test(req.url)) {
+    socket.send(JSON.stringify(profiles.read(req.url.split("/")[2]) ?? null));
+    return socket.close();
+  }
   if (req.url === "/waiting") return waiting(socket);
   const [room, actor] = req.url.slice(1).split("/");
   if (!/^[a-z0-9-]{1,32}$/.test(room) || !/^0x[a-f0-9]{40}$/.test(actor))

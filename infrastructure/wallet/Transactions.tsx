@@ -1,3 +1,4 @@
+import { formatEther } from "viem";
 import { useEffect, useState } from "react";
 import { entries, sync, pendingTx } from "./transactions";
 export function Transactions({ who }: { who: string }) {
@@ -35,6 +36,15 @@ export function Transactions({ who }: { who: string }) {
       {mine.map((tx) => (
         <p key={tx.hash}>
           {tx.label} · {tx.stage} ·{" "}
+          {tx.sent && tx.minedAt && (
+            <>
+              Mined in {Math.max(0, (tx.minedAt - tx.sent) / 1000).toFixed(1)}s
+              ·{" "}
+            </>
+          )}
+          {tx.gasWei && /^\d+$/.test(tx.gasWei) && (
+            <>{formatEther(BigInt(tx.gasWei))} ETH gas · </>
+          )}
           <code title={tx.hash}>{tx.hash.slice(0, 10)}…</code>
         </p>
       ))}

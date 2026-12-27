@@ -1,10 +1,10 @@
 // A reservation never authorizes a game input, a session or a debit.
-import { cleanName, available } from "./names.ts";
+import { validInvite, cleanName, available, avatars } from "./names.ts";
 import { randomUUID } from "node:crypto";
 import { verifyMessage } from "viem";
 import { WebSocket } from "ws";
 
-export function waitingRelay(app, registered) {
+export function waitingRelay(app, registered, save = () => {}) {
   const rooms = new Map(),
     clients = new Set();
   function broadcast() {
@@ -27,6 +27,7 @@ export function waitingRelay(app, registered) {
       if (!live.includes(p)) {
         seats.delete(p);
         delete room.names[p];
+        delete room.avatars[p];
       }
     room.players = live;
     room.revision = randomUUID();
@@ -48,6 +49,7 @@ export function waitingRelay(app, registered) {
         const exists = await registered(id);
         if (rooms.get(id) !== r) continue;
         if (exists) {
+          save(r);
           rooms.delete(id);
           changed = true;
         } else if (r.starting <= now()) {
@@ -107,6 +109,10 @@ export function waitingRelay(app, registered) {
           signature,
           revision,
           nickname = "",
+          capacity = 6,
+          discussion = 0,
+          avatar = "",
+          invited = [],
         } = JSON.parse(data.toString());
         if (
           !["create", "join", "leave", "begin"].includes(action) ||
@@ -114,6 +120,12 @@ export function waitingRelay(app, registered) {
           !/^[a-z0-9-]{1,32}$/.test(id) ||
           typeof who !== "string" ||
           !/^0x[a-f0-9]{40}$/.test(who) ||
+          !validInvite(invited, capacity) ||
+          (invited.length && !invited.includes(who)) ||
+          !avatars.includes(avatar) ||
+          ![6, 9].includes(capacity) ||
+          ![0, 15, 30, 60].includes(discussion) ||
+          (capacity === 9 && stake !== 0) ||
           !Number.isSafeInteger(stake) ||
           !Number.isSafeInteger(fee) ||
           !(
@@ -142,6 +154,10 @@ export function waitingRelay(app, registered) {
           fee,
           revision,
           nickname,
+          capacity,
+          discussion,
+          avatar,
+          invited.join(","),
           nonce,
         ].join(" / ");
         if (
@@ -160,6 +176,10 @@ export function waitingRelay(app, registered) {
           rooms.set(id, {
             id,
             players: [who],
+            invited,
+            capacity,
+            discussion,
+            avatars: { [who]: avatar },
             names: nickname ? { [who]: nickname } : {},
             stake,
             fee,
@@ -174,28 +194,34 @@ export function waitingRelay(app, registered) {
             revision !== r.revision ||
             r.expires <= now() ||
             r.starting ||
+            invited.join(",") !== r.invited.join(",") ||
+            capacity !== r.capacity ||
+            discussion !== r.discussion ||
             stake !== r.stake ||
             fee !== r.fee
           )
             throw Error();
           if (action === "join") {
-            if (r.players.includes(who) || r.players.length >= 6) throw Error();
+            if (r.players.includes(who) || r.players.length >= r.capacity)
+              throw Error();
             if (nickname) {
               if (!available(nickname, Object.values(r.names)))
                 return reply("That name is already taken in this room.");
               r.names[who] = nickname;
             }
             r.players.push(who);
+            r.avatars[who] = avatar;
             owners.get(r).set(who, socket);
           } else if (action === "leave") {
             if (!r.players.includes(who)) throw Error();
             owners.get(r).delete(who);
             delete r.names[who];
+            delete r.avatars[who];
             r.players = r.players.filter((p) => p !== who);
             if (!r.players.length) rooms.delete(id);
           } else {
             if (
-              r.players.length !== 6 ||
+              r.players.length !== r.capacity ||
               who !== r.players[0] ||
               r.players.some(
                 (p) => owners.get(r).get(p)?.readyState !== WebSocket.OPEN,

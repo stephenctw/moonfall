@@ -136,7 +136,25 @@ class Registry:
             stake = cmd.get("stake")
             fee = cmd.get("fee", 100 if stake else 0)
             validate_stake(stake, fee)
-            g = Game(room, self.initial_moderator(actor), stake, fee)
+            capacity, discussion = cmd.get("capacity", 6), cmd.get("discussion", 0)
+            require(
+                type(capacity) is int
+                and capacity in (6, 9)
+                and (capacity == 6 or not stake),
+                "Invalid table size or stake",
+            )
+            require(
+                type(discussion) is int and discussion in (0, 15, 30, 60),
+                "Unsupported discussion time",
+            )
+            g = Game(
+                room,
+                self.initial_moderator(actor),
+                stake,
+                fee,
+                capacity=capacity,
+                discussion=discussion,
+            )
             g.transition(Phase.LOBBY, now)
             charge = stake * (5 if g.moderator else 1)
             action = "join"
@@ -147,6 +165,8 @@ class Registry:
                 require(
                     type(cmd.get("stake")) is int
                     and cmd["stake"] == g.stake
+                    and cmd.get("capacity", 6) == g.capacity
+                    and cmd.get("discussion", 0) == g.discussion
                     and type(cmd.get("fee")) is int
                     and cmd["fee"] == g.fee,
                     "Room stake or fee differs from signed terms",

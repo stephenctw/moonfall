@@ -5,7 +5,7 @@ Start with the [deployment instructions](../README.md#deploy-to-devnet-testnet-o
 ## Separate the services
 
 - Serve only the generated site directory. The operator wallet signs the initial deployment and profit requests. Keep validator and keeper credentials separate.
-- Run one shared WebSocket relay per deployment with Node.js 24. Deploy the frontend and relay from the same revision. Both include the display name in the signed reservation message. The relay imports `names.ts` alongside `waiting.mjs`. Use the same application address spelling as the player site. Configure a reverse proxy for WSS upgrades on the relay paths, including `/waiting`. Limit concurrent connections and messages at the proxy. Run this on the relay host after installing dependencies with Node 24.
+- Run one shared WebSocket relay per deployment with Node.js 24. Deploy the frontend and relay from the same revision. Both sign the table settings, display name, avatar and optional invite list together. The relay imports `names.ts` alongside `waiting.mjs`. Use the same application address spelling as the player site. Configure a reverse proxy for WSS upgrades on the relay paths, including `/waiting` and `/profiles/<room>`. Limit concurrent connections and messages at the proxy. Run this on the relay host after installing dependencies with Node 24.
 
 ```sh
 CHAT_ORIGIN=https://YOUR_SITE VITE_NODE_URL=https://YOUR_NODE VITE_APP=0xAPPLICATION node infrastructure/networking/relay.mjs
@@ -21,7 +21,7 @@ handle_path /chat/* {
 
 If the site host only serves static assets, set `TESTNET_CHAT_URL` or `MAINNET_CHAT_URL` to a separately hosted public WSS base at build time. Players never enter a relay address. Devnet bot matches use in-memory chat and need no relay. Human rooms on all three networks require the relay for reservations.
 
-The relay verifies wallet messages. Reservations are ephemeral and public. Restarting it clears reservations. Existing on-chain rooms, balances and withdrawals survive. Only the guest accepts registrations. A reservation cannot guarantee a seat, and someone can register directly through InputBox. Six reservations can still lead to an incomplete registration if someone leaves after kickoff.
+The relay verifies wallet messages. Reservations are ephemeral and public. Restarting it clears reservations. Preserve `.moonfall/profiles-<app>.json` for the last 500 registered public rosters. These files contain wallet aliases and avatars. Exclude them from public site builds and publish the retention policy to players. Existing on-chain rooms, balances and withdrawals survive. Only the guest accepts registrations. A reservation cannot guarantee a seat, and someone can register directly through InputBox. Full reservations can still lead to an incomplete registration if someone leaves after kickoff.
 
 - Expose only the intended read methods on the public node. The UI needs inspect, `cartesi_getApplication`, `cartesi_getInput` and `cartesi_getOutput`. Keep administration and signer RPCs private. Configure CORS for the player site and retain output history.
 - Run the keeper and monitor independently. A slow historical scan must never stall the next timeout poll. For Sepolia, export the following in each service environment. Use chain 1 only on a reviewed mainnet deployment.
@@ -51,3 +51,27 @@ The monitor caches executed outputs observed at a finalized block under `.moonfa
 Replay verifies the registered deal and gameplay. It cannot distinguish people sharing wallets, enforce speech rules, or prove private collusion. A moderator who withholds the audit loses their stake, but this can still benefit a losing accomplice. The equal stake and 4% fee remain in effect. The guest checks signed stake terms and declared gas budgets. Wallet gas quotes and the user-supplied CTSI conversion are estimates. Budget for retries, approvals, deposits and withdrawals.
 
 Keep encrypted backups of private seat keys. Unpublished keys cannot be recovered from InputBox. Publishing audit evidence makes historical orders readable. A player challenge reruns the deployed rules and records agreement once. If two nodes disagree, preserve their input indices, application addresses, notice bytes and proofs, then compare against independent execution. A player challenge cannot open a PRT tournament, fix a shared rules bug or pay twice.
+
+## Mainnet rehearsal and evidence
+
+Keep public deployment separate from local tests. A mainnet frontend build alone does not create an application, fund a signer, operate a validator or publish a site. Run these checks before a public launch.
+
+| Check | Evidence to retain |
+| --- | --- |
+| Guest and frontend | Source revision, image hash, frontend build, operator and token addresses, checksums and deployment block |
+| Independent review | Findings and fixes for replay, timeouts, encrypted role delivery, custody, withdrawals, relay, recovery and frontend signing |
+| Human rehearsal | Six different people and devices, complete and interrupted rooms, rematch, a moderator recovering from an encrypted backup and a spectator without chat access |
+| Validator rehearsal | Two independent operators, proof of matching execution, a conflicting local claim resolved by Dave, alert routing and recovery logs |
+| Service rehearsal | HTTPS site and read API, WSS upgrades for chat, profiles and reservations, keeper and monitor health, separate wallets and signer access controls |
+| Economic review | Verified finishes, interruptions, forfeitures, per-seat gas including failed submissions, operator costs, and proof and claim latency |
+| Launch decision | Record independent legal and security review, outstanding risks, owner and go/no-go decision for the intended audience |
+
+Run `./start devnet --test` and `./start devnet --test-dispute` separately. For a manual rehearsal use `./start` so the node stays available. Record every room ID before play, including rooms which never fill. Use a fixed cohort to avoid counting only successful games.
+
+```sh
+./start metrics 0xAPPLICATION room-one room-two
+```
+
+The report reads game history and checks Ethereum receipts for matching application and InputBox indices. It counts each transaction once per room, including timeout and audit inputs. The verified fraction divides verified outcomes by all supplied registered rooms, including active rooms. Separate intentionally dishonest and timeout scenarios from organic play. Inspect results are provisional until finalized. The report omits rejected transactions, challenges, deposits, withdrawals, off-chain reservations and hosting. Include those separately when assessing costs. For transactions batching unrelated operations the receipt contains total transaction gas. Local test ETH prices do not estimate public costs.
+
+Use the same `VITE_CHAIN_ID`, `VITE_NODE_URL` and `VITE_RPC_URL` as the monitor to report against a deployed network. Public endpoints must use HTTPS. The metrics command needs no signing account. Do not collect chat, passphrases, wallet credentials or private role keys in rehearsal logs.

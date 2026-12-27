@@ -57,12 +57,12 @@ def draw_commitment(room, actor, seed):
 
 def drawn_moderator(room, keys, seeds):
     # Registration order is canonical even when openings arrive in a different order.
-    require(len(keys) == 6 and keys.keys() == seeds.keys())
+    require(len(keys) in (6, 9) and keys.keys() == seeds.keys())
     fields = ["moonfall-moderator-v1", room]
     for actor, key in keys.items():
         fields.extend([actor, key, seeds[actor]])
     digest = hashlib.sha256(":".join(fields).encode()).digest()
-    return list(keys)[int.from_bytes(digest, "big") % 6]
+    return list(keys)[int.from_bytes(digest, "big") % len(keys)]
 
 
 def drawn_leader(game, purpose):

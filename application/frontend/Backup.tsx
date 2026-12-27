@@ -15,14 +15,7 @@ export function Backup({
     [message, show] = useState("");
   async function save() {
     try {
-      const data = await backup(g, who, password);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        new Blob([data], { type: "application/json" }),
-      );
-      link.download = g.id + "-" + who.slice(-6) + ".json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      await downloadSeat(g, who, password);
       setPassword("");
       show("Keep this file and the passphrase private.");
     } catch (err) {
@@ -75,4 +68,20 @@ export function Backup({
       <p role="status">{message}</p>
     </details>
   );
+}
+
+export async function downloadSeat(
+  g: Pick<Game, "id" | "keys">,
+  who: string,
+  password: string,
+) {
+  const data = await backup(g, who, password);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([data], { type: "application/json" }),
+  );
+  link.download =
+    g.id + "-" + who.slice(-6) + "-" + g.keys[who].slice(-8) + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }

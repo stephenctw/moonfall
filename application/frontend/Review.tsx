@@ -1,9 +1,16 @@
+import { app } from "../../infrastructure/deployment/deployment";
+import { Pipeline } from "./Pipeline";
 import { useState, useEffect } from "react";
 import { usePlayerName } from "../../infrastructure/networking/players";
-import type { Game } from "./model";
+import type { Game, Lobby } from "./model";
 import type { Snapshot } from "./bots";
 
-type Props = { g: Game; snapshot?: Snapshot; chain?: string };
+type Props = {
+  withdrawal?: Lobby["withdrawals"][string][number];
+  g: Game;
+  snapshot?: Snapshot;
+  chain?: string;
+};
 type Event = Game["history"][number];
 const seatActions: Record<string, string> = {
   join: "Joined",
@@ -17,6 +24,12 @@ const seatActions: Record<string, string> = {
   timeout: "Timeout",
 };
 
+function casualties(e: Event): string[] {
+  if (e.action !== "kill") return [];
+  return typeof e.value === "string"
+    ? [e.value]
+    : (e.value as { fallen: string[] }).fallen;
+}
 function summary(e: Event, name: (address: string) => string) {
   const actor =
     e.actor === "0x" + "0".repeat(40) ? "Practice timer" : name(e.actor);
@@ -29,7 +42,10 @@ function summary(e: Event, name: (address: string) => string) {
     check:
       e.value === "finish" ? "Requested final verification" : "Play continues",
     vote: "voted for " + name(String(e.value)),
-    kill: "Moderator announced " + name(String(e.value)) + " as the victim",
+    kill:
+      e.action === "kill" && typeof e.value !== "string"
+        ? "Night casualties · " + (casualties(e).map(name).join(", ") || "None")
+        : "Moderator announced " + name(String(e.value)) + " as the victim",
   };
   return actor + " · " + (detail[e.action] ?? e.action);
 }
@@ -46,7 +62,8 @@ function redact(key: string, value: unknown) {
     return { ...value, value: "[one-game key withheld]" };
   return value;
 }
-function Inspector({ g, snapshot, chain }: Props) {
+function Inspector({ g, snapshot, chain, withdrawal }: Props) {
+  const [open, expand] = useState(false);
   const [tab, select] = useState("Inputs");
   const { history, ...state } = g;
   const sections: Record<string, unknown> = {
@@ -61,8 +78,12 @@ function Inspector({ g, snapshot, chain }: Props) {
     },
   };
   return (
-    <details className="inspector">
+    <details
+      className="inspector"
+      onToggle={(e) => expand(e.currentTarget.open)}
+    >
       <summary>Developer console</summary>
+      {app && open && <Pipeline g={g} chain={chain} withdrawal={withdrawal} />}
       <p>
         {snapshot
           ? "Anvil transactions and Cartesi notices in InputBox order."
@@ -156,16 +177,33 @@ export function Replay(props: Props) {
             const fallen = events.some(
               (e) =>
                 e.eliminated === p ||
-                (e.action === "kill" && e.value === p) ||
+                casualties(e).includes(p) ||
                 (e.actor === p && e.action === "reveal"),
             );
             return (
-              <div key={p} className={event.actor === p ? "current" : ""}>
+              <div
+                key={p}
+                className={
+                  event.actor === p
+                    ? "current"
+                    : position !== conflict + 1
+                      ? ""
+                      : p === jumped?.expected
+                        ? "expected"
+                        : p === jumped?.actual
+                          ? "announced"
+                          : ""
+                }
+              >
                 <b>{name(p)}</b>
                 <br />
-                {fallen
-                  ? "Fallen"
-                  : (last && seatActions[last.action]) || "Waiting"}
+                {position === conflict + 1 && p === jumped?.expected
+                  ? "Hunt target"
+                  : position === conflict + 1 && p === jumped?.actual
+                    ? "False announcement"
+                    : fallen
+                      ? "Fallen"
+                      : (last && seatActions[last.action]) || "Waiting"}
               </div>
             );
           })}

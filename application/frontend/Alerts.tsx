@@ -3,8 +3,16 @@ import { useEffect, useRef, useState } from "react";
 import type { Room } from "./model";
 import { duration } from "./Deadline";
 
-export function Alerts({ room, now }: { room?: Room; now: number }) {
-  const [enabled, setEnabled] = useState(false);
+export function Alerts({
+  room,
+  now,
+}: {
+  room?: Pick<Room, "deadline" | "id" | "turn" | "vote_opens">;
+  now: number;
+}) {
+  const [enabled, setEnabled] = useState(
+    () => sessionStorage.getItem("moonfall-alerts") === "on",
+  );
   const context = useRef<AudioContext | undefined>(undefined);
   const last = useRef("");
   useEffect(
@@ -23,10 +31,11 @@ export function Alerts({ room, now }: { room?: Room; now: number }) {
         void Notification.requestPermission();
     }
     last.current = "";
+    sessionStorage.setItem("moonfall-alerts", enabled ? "off" : "on");
     setEnabled(!enabled);
   }
   useEffect(() => {
-    if (!enabled || !room) return;
+    if (!enabled || !room || now < room.vote_opens) return;
     const left = room.deadline - now;
     const key = [
       room.id,

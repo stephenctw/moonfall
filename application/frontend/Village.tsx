@@ -58,31 +58,32 @@ export function Guide({ demo = false }: { demo?: boolean }) {
           </>
         ) : (
           <>
-            <h3>Gather six seats</h3>
+            <h3>Gather your table</h3>
             <p>
-              Reserve or leave for free. Once all six are ready, the first seat
-              starts registration. Register each seat to enter the moderator
-              draw.
+              Reserve or leave for free. Once all seats are ready, the first
+              seat starts registration. Register each seat to enter the
+              moderator draw.
             </p>
           </>
         )}
         <h3>Night · Keep your role secret</h3>
         <p>
-          Four villagers sleep. The wolf chooses a victim. Night actions are
-          encrypted. The moderator announces the victim. Fallen players keep
-          their roles secret until the final audit.
+          Classic has four villagers and one wolf. Pack adds a second wolf, a
+          Seer, a Witch and a Hunter with three ordinary villagers. Night
+          actions are encrypted. The moderator announces the victim. Fallen
+          players keep their roles secret until the final audit.
         </p>
         <h3>Day · Find the wolf</h3>
         <p>
           {!demo && "Discuss suspicions in village chat. "} Select a player,
           then confirm your public vote. Votes are final. Everyone votes again
-          for the tied leaders. A four-way tie draws three candidates. After
-          three revotes or when another revote cannot fit, a replayable draw
-          eliminates one remaining tied leader.
+          for the tied leaders. Ties above three are drawn down to three
+          candidates. After three revotes or when another revote cannot fit, a
+          replayable draw eliminates one remaining tied leader.
         </p>
         <h3>Winning and verification</h3>
         <p>
-          The village wins by eliminating the wolf. The wolf wins by reaching
+          The village wins by eliminating every wolf. Wolves win by reaching
           parity. The moderator publishes evidence for replay. Players can
           challenge the result.
         </p>
@@ -119,12 +120,14 @@ export function Village({
   target,
   pick,
   labels,
+  avatars = {},
 }: {
   g: Game;
   who: string;
   options: string[];
   target: string;
   pick: (p: string) => void;
+  avatars?: Record<string, string>;
   labels: Record<string, string>;
 }) {
   const name = usePlayerName();
@@ -142,15 +145,13 @@ export function Village({
             ? `${votes.length}/${g.alive.length} voted`
             : g.moderator
               ? g.alive.length + " alive"
-              : players.length + "/6 seated"}
+              : players.length + "/" + g.capacity + " seated"}
         </small>
       </div>
       {voting && g.revotes > 0 && (
         <p role="status">
           <strong>Revote {g.revotes}</strong> ·{" "}
-          {g.candidates.length === 3
-            ? "Four-way tie. Three names were drawn. "
-            : ""}
+          {g.candidates.length === 3 ? "Three candidates remain. " : ""}
           Everyone still alive votes again. Choose from{" "}
           {g.candidates.map(name).join(", ")}.
         </p>
@@ -185,10 +186,10 @@ export function Village({
             >
               <div
                 className="avatar"
-                style={{ color: colors[i] }}
+                style={{ color: colors[i % colors.length] }}
                 aria-hidden="true"
               >
-                {name(p).replace(/^0x/, "")[0]}
+                {avatars[p] || name(p).replace(/^0x/, "")[0]}
                 <span>{i + 1}</span>
               </div>
               <div>
@@ -236,7 +237,7 @@ export function Village({
           );
         })}
         {g.phase === "lobby" &&
-          Array.from({ length: 6 - players.length }, (_, i) => (
+          Array.from({ length: g.capacity - players.length }, (_, i) => (
             <div key={i} className="vacant">
               <Icon id="people" /> Open seat {players.length + i + 1}
             </div>

@@ -7,9 +7,13 @@ export async function namedRoom(browser, url) {
   const room = "names-" + Date.now();
   const pages = [];
   const messages = [];
+  const duplicateKeys = [];
   async function visit() {
     const page = await browser.newPage();
     pages.push(page);
+    page.on("console", (m) => {
+      if (m.text().includes("same key")) duplicateKeys.push(m.text());
+    });
     page.setDefaultTimeout(15000);
     const wallet = privateKeyToAccount(generatePrivateKey());
     await page.exposeFunction("walletRequest", async ({ method, params }) => {
@@ -40,9 +44,28 @@ export async function namedRoom(browser, url) {
     await create.click();
     await host.getByRole("alert").filter({ hasText: "Enter 1–20" }).waitFor();
     assert.equal(messages.length, 0);
+    await host.getByLabel("Avatar").selectOption("🌲");
     await host.getByLabel("Display name").fill("Moon Lily");
     await create.click();
     await host.getByText("1/6 ready").waitFor();
+    await host.getByText(/Invite friends/).click();
+    await host.getByLabel("Spectator link").check();
+    const link = await host.getByLabel("Room link").inputValue();
+    assert.equal(new URL(link).searchParams.get("room"), room);
+    const spectator = await browser.newPage();
+    try {
+      await spectator.goto(link);
+      await spectator.getByText("1/6 ready").waitFor();
+      assert.match(await spectator.locator(".seats").innerText(), /🌲/);
+      assert.equal(
+        await spectator
+          .getByRole("button", { name: "Join room", exact: true })
+          .isEnabled(),
+        false,
+      );
+    } finally {
+      await spectator.close();
+    }
     const guest = await visit();
     await guest.locator(".room").filter({ hasText: room }).click();
     const join = guest.getByRole("button", { name: "Join room" });
@@ -63,6 +86,7 @@ export async function namedRoom(browser, url) {
     assert.equal(messages.length, 2);
     assert.match(messages[0], / \/ Moon Lily \/ /);
     assert.match(messages[1], / \/ 小月 \/ /);
+    assert.deepEqual(duplicateKeys, []);
     console.log("Signed multiplayer names passed");
   } finally {
     await Promise.all(pages.map((p) => p.close()));

@@ -57,6 +57,10 @@ function setup(t, registered = async (id) => id === "used") {
               req.fee,
               req.revision,
               req.signedName ?? req.nickname,
+              req.capacity ?? 6,
+              req.discussion ?? 0,
+              req.avatar ?? "",
+              (req.invited ?? []).join(","),
               nonce,
             ].join(" / "),
           });
@@ -219,4 +223,37 @@ test("reservations bind names, reject duplicates and release them on leave", asy
   assert.ok(await b.send("join", { nickname: "小月" }));
   b.close();
   assert.deepEqual(a.room().names, { [a.who]: "Nova" });
+});
+
+test("a Pack reservation binds the size, discussion and avatar", async (t) => {
+  const connect = setup(t),
+    host = connect(),
+    guest = connect();
+  const terms = { capacity: 9, discussion: 30, avatar: "🌲", stake: 0, fee: 0 };
+  assert.equal(await host.send("create", { capacity: 9 }), false);
+  assert.ok(await host.send("create", terms));
+  assert.equal(await guest.send("join", { ...terms, discussion: 0 }), false);
+  assert.equal(
+    await guest.send("join", { ...terms, avatar: "unknown" }),
+    false,
+  );
+  assert.ok(await guest.send("join", terms));
+  assert.equal(host.room().avatars[guest.who], "🌲");
+  for (let i = 2; i < 9; i++) assert.ok(await connect().send("join", terms));
+  assert.equal(await connect().send("join", terms), false);
+  assert.ok(await host.send("begin", terms));
+});
+
+test("rematch requires fresh reservations from the invited wallets", async (t) => {
+  const connect = setup(t),
+    friends = Array.from({ length: 6 }, () => connect()),
+    outsider = connect();
+  const invited = friends.map((f) => f.who);
+  assert.ok(await friends[0].send("create", { invited }));
+  assert.equal(await outsider.send("join"), false);
+  assert.equal(await outsider.send("join", { invited }), false);
+  assert.equal(await friends[0].send("begin", { invited }), false);
+  for (const friend of friends.slice(1))
+    assert.ok(await friend.send("join", { invited }));
+  assert.ok(await friends[0].send("begin", { invited }));
 });

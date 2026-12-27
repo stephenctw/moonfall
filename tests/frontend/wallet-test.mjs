@@ -161,7 +161,16 @@ try {
         .click();
       assert.equal(await optIn.isChecked(), false);
       if (i >= 4) await optIn.check();
-      await page.getByText("Continue to MetaMask").click();
+      if (i === 0) {
+        await page
+          .getByLabel("Optional backup passphrase")
+          .fill("example test backup");
+        const [backup] = await Promise.all([
+          page.waitForEvent("download"),
+          page.getByText("Continue to MetaMask").click(),
+        ]);
+        assert.ok(backup.suggestedFilename().endsWith(".json"));
+      } else await page.getByText("Continue to MetaMask").click();
       if (i < 5)
         await page.getByText(i + 1 + "/6 seated", { exact: true }).waitFor();
       if (i === 0) {

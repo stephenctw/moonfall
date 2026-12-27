@@ -1,6 +1,8 @@
 // JSON views returned by the game registry and the commands the UI sends.
 type MapText = Record<string, string>;
 export type Room = {
+  capacity: number;
+  vote_opens: number;
   turn: number;
   id: string;
   players: string[];
@@ -39,6 +41,11 @@ export type Lobby = {
   initial: number;
 };
 export type Game = {
+  capacity: number;
+  discussion: number;
+  vote_opens: number;
+  fallen: string[];
+  visions: MapText;
   replay?: string;
   tiebreak?: { turn?: number; selected?: string; candidates?: string[] };
   id: string;
@@ -99,6 +106,8 @@ export type Game = {
   };
 };
 export type Command = {
+  capacity?: number;
+  discussion?: number;
   game: string;
   action: string;
   version: number;

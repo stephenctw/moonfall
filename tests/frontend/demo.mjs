@@ -23,7 +23,12 @@ async function play(context, url, mode, count) {
     const feed = page.getByRole("log", { name: "Village discussion" });
     const panel = page.locator(".inspector pre");
     await button(mode).click();
-    if (count === 1 || count === "timeout") {
+    if (count === 9 || count === 1 || count === "timeout") {
+      if (count === 9)
+        await page
+          .locator(".demo-menu")
+          .getByLabel("Table size")
+          .selectOption("9");
       await page.getByLabel("Your name").fill("Nova");
       await button("Start match").click();
     } else if (count === 2) {
@@ -146,7 +151,9 @@ async function play(context, url, mode, count) {
     } else {
       let actions = 0;
       const open = button("Show my role");
-      const submit = button(/^(Sleep|Hunt|Cast public vote)$/);
+      const submit = button(
+        /^(Sleep|Hunt|Inspect|Protect|Aim|Cast public vote)$/,
+      );
       const role = page.locator("#turn-controls strong");
       for (;;) {
         await open.or(submit).or(report).waitFor({ timeout: 480000 });
@@ -160,7 +167,10 @@ async function play(context, url, mode, count) {
           assert.equal(await open.count(), 0);
         }
         await submit.waitFor();
-        assert.match(await role.innerText(), /^(Werewolf|Villager)$/);
+        assert.match(
+          await role.innerText(),
+          /^(Werewolf|Villager|Hunter|Witch|Seer)$/,
+        );
         if ((await submit.innerText()) === "Cast public vote") {
           await page
             .getByLabel("Chat message")
@@ -176,7 +186,7 @@ async function play(context, url, mode, count) {
         await submit.click();
         await submit.waitFor({ state: "detached" });
       }
-      assert.ok(count ? actions >= count : actions === 0);
+      assert.ok(count ? actions >= (count === 9 ? 1 : count) : actions === 0);
       await page.getByText("Developer console").click();
       assert.ok(
         !(await panel.innerText()).includes("I suspect the quiet one!"),
@@ -188,7 +198,7 @@ async function play(context, url, mode, count) {
       );
       assert.match(
         await page.locator("#turn-controls h2").innerText(),
-        /^(Villagers win|Wolf wins)$/,
+        /^(Villagers win|Wolf wins|Wolves win)$/,
       );
     }
     for (const chosen of count === 2
@@ -202,6 +212,23 @@ async function play(context, url, mode, count) {
       );
       assert.ok((await page.locator("tbody").innerText()).includes(chosen));
     }
+    if (!(await panel.isVisible()))
+      await page.getByText("Developer console").click();
+    await page.locator(".pipeline code").waitFor();
+    const receipts = await page
+      .getByRole("button", { name: "Inputs", exact: true })
+      .click()
+      .then(async () => JSON.parse(await panel.innerText()));
+    console.log(
+      "Devnet cost",
+      JSON.stringify({
+        scenario: count,
+        inputs: receipts.length,
+        gasWei: receipts
+          .reduce((sum, r) => sum + BigInt(r.gasWei), 0n)
+          .toString(),
+      }),
+    );
     assert.ok(await button("Rematch").isEnabled());
     await button(/Back to lobby/).click();
     assert.equal(
@@ -231,6 +258,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         [/Announce the wolf/, "W"],
         [/Announce the wrong villager/, "V"],
         [/Play solo/, 1],
+        [/Play solo/, 9],
         [/Pass and play/, 2],
         [/Watch a match/, 0],
         [/Play solo/, "timeout"],

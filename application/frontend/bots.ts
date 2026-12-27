@@ -2,6 +2,8 @@ import { discuss, type Discussion } from "./discussion";
 import { seatNames } from "../../infrastructure/networking/names";
 import {
   deal,
+  validRole,
+  resolvePack,
   draw,
   move,
   register,
@@ -60,17 +62,18 @@ async function action(
     case "deal":
       return ["deal", await deal(g)];
     case "confirm":
-      if (!["V", "W"].includes(await role(g, actor)))
+      if (!validRole(g, await role(g, actor)))
         throw Error("Role delivery failed");
       return ["confirm", null];
     case "night": {
-      const wolf = (await role(g, actor)) === "W";
-      const order = wolf
+      const active = (await role(g, actor)) !== "V";
+      const order = active
         ? String(seats(g).indexOf(target ?? choose(g.alive, actor)))
         : "-";
       return ["move", await move(g, actor, order)];
     }
     case "resolve": {
+      if (g.capacity === 9) return ["kill", await resolvePack(g)];
       const order = await huntOrder(g);
       if (!order?.target) throw Error("Missing wolf order");
       // Demonstrate one false announcement. Later hunts resolve normally.
@@ -104,6 +107,7 @@ export function practice(
   mode: Mode,
   chosen: string[],
   progress: (message: string) => void,
+  capacity = 6,
 ) {
   const id = "bot-" + crypto.randomUUID().slice(0, 18);
   const clear = temporaryKeys(id);
@@ -128,7 +132,7 @@ export function practice(
       for (const event of g.history) {
         if (
           event.action === "vote" &&
-          event.turn === turn - 1 &&
+          event.turn < turn &&
           typeof event.value === "string"
         )
           previous[event.actor] = event.value;
@@ -139,6 +143,19 @@ export function practice(
         previous,
         (p) => names[p],
       );
+      // Each bot can bluff about its own orders without opening another seat.
+      for (const line of discussion.lines) {
+        if (
+          !revotes &&
+          (await role(g, line.actor)) === "W" &&
+          Math.random() < 0.65
+        ) {
+          line.text =
+            "I slept through it. " +
+            names[discussion.choices[line.actor]] +
+            " is the one I would question.";
+        }
+      }
     }
     return {
       game: g,
@@ -159,8 +176,10 @@ export function practice(
       command: {
         game: id,
         version: 1,
-        stake: 2500,
-        fee: 100,
+        capacity,
+        discussion: 15,
+        stake: capacity === 9 ? 0 : 2500,
+        fee: capacity === 9 ? 0 : 100,
         turn,
         action,
         value,
@@ -174,7 +193,7 @@ export function practice(
       clear();
     },
     async start() {
-      const demos = await localAccounts();
+      const demos = await localAccounts(capacity);
       return run(
         await Promise.all(
           demos.map(async (p, i) =>

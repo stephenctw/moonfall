@@ -61,6 +61,9 @@ case "${1:-devnet}" in
  test-devnet)
    playwright install chromium --only-shell
    exec node tests/frontend/demo.mjs http://127.0.0.1:5174/ ;;
+ test-wallet)
+   playwright install chromium --only-shell
+   exec node tests/frontend/wallet-test.mjs ;;
  test-node-recovery)
    exec node tests/frontend/restart.mjs "${2:?Supply the dispute application}" "${3:?Supply the settled dispute room}" ;;
  test-recovery)
@@ -81,6 +84,9 @@ case "${1:-devnet}" in
    python3 -m tests.backend.recovery
    playwright install chromium --only-shell
    python3 -m tests.backend.browser ;;
+ metrics)
+   shift
+   exec node infrastructure/cartesi/metrics.mjs "$@" ;;
  monitor)
    shift
    exec node infrastructure/cartesi/keeper.mjs "$@" --monitor ;;
@@ -106,8 +112,8 @@ case "${1:-devnet}" in
    if [[ $1 == deploy ]]; then
      exec node infrastructure/deployment/run.mjs "$@"
    fi
+   python3 infrastructure/deployment/build.py
    export PATH="$MOONFALL_SDK_PATH"
-   cartesi build
    args=(-c cartesi.toml)
    if [[ $1 == dispute ]]; then args+=(-c dispute.toml); fi
    exec cartesi run --prt --block-time 1 --epoch-length 60 --project-name cartesi-werewolf-example "${args[@]}" ;;
@@ -126,5 +132,5 @@ case "${1:-devnet}" in
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL VITE_OPERATOR
    export VITE_APP="${2:?Pass the local application address}"
    with_chat vite application/frontend --mode devnet --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [devnet [APP]|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+ *) echo 'Use ./start [devnet [APP|--test|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac

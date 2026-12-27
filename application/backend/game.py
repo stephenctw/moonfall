@@ -28,6 +28,11 @@ class Game:
     moderator: str
     stake: int
     fee: int = 0
+    capacity: int = 6
+    discussion: int = 0
+    vote_opens: int = 0
+    visions: dict = field(default_factory=dict)
+    fallen: list = field(default_factory=list)
     draw_commits: dict = field(default_factory=dict)
     seeds: dict = field(default_factory=dict)
     revotes: int = 0
@@ -76,6 +81,12 @@ class Game:
         ):
             self.interruption = {"status": "incomplete", "missing": "ballot window"}
             phase = Phase.AUDIT
+        self.vote_opens = 0
+        if phase == Phase.VOTE and not self.revotes and self.discussion:
+            self.vote_opens = now + self.discussion
+            self.round_deadline = max(
+                self.round_deadline, self.vote_opens + MIN_BALLOT_SECONDS
+            )
         self.phase = phase
         self.turn += 1
         self.capped = False
@@ -86,7 +97,7 @@ class Game:
             return
         if phase == Phase.NIGHT:
             self.round_deadline = now + ROUND_SECONDS
-        self.due = now + ACTION_SECONDS[phase]
+        self.due = (self.vote_opens or now) + ACTION_SECONDS[phase]
         self.deadline = self.due + (0 if phase == Phase.LOBBY else GRACE)
         if (
             phase != Phase.CHECK
@@ -148,6 +159,7 @@ class Game:
         self.alive.remove(target)
         self.eliminated_at = self.phase
         self.victim = target
+        self.fallen = [target]
         self.transition(Phase.CHECK, now)
 
     def count_votes(self, now):
@@ -169,7 +181,7 @@ class Game:
                 self.transition(Phase.AUDIT, now)
                 return
         else:
-            if len(self.candidates) == 4:
+            while len(self.candidates) > 3:
                 # A 1-1-1-1 vote. One leader leaves the ballot, never the village.
                 self.candidates.remove(drawn_leader(self, "shortlist"))
             if not self.revotes:
@@ -208,7 +220,7 @@ class Game:
                 self.keys[actor] = value
                 if not mod:
                     self.alive.append(actor)
-                if len(self.keys) == 6:
+                if len(self.keys) == self.capacity:
                     self.transition(Phase.DEAL if self.moderator else Phase.DRAW, now)
             case Phase.DRAW, "draw":
                 require(actor in self.keys and actor not in self.seeds)
@@ -217,7 +229,7 @@ class Game:
                     "Wrong draw opening",
                 )
                 self.seeds[actor] = value
-                if len(self.seeds) == 6:
+                if len(self.seeds) == self.capacity:
                     self.moderator = drawn_moderator(self.id, self.keys, self.seeds)
                     self.alive = self.seats
                     self.transition(Phase.DEAL, now)
@@ -234,7 +246,7 @@ class Game:
             case Phase.CONFIRM, "confirm":
                 require(actor in self.alive and actor not in self.confirmed)
                 self.confirmed.append(actor)
-                if len(self.confirmed) == 5:
+                if len(self.confirmed) == self.capacity - 1:
                     self.round = 1
                     self.transition(Phase.NIGHT, now)
             case Phase.NIGHT, "move":
@@ -245,8 +257,33 @@ class Game:
                     self.transition(Phase.RESOLVE, now)
             case Phase.RESOLVE, "kill":
                 require(mod)
-                self.eliminate(value, now)
+                if self.capacity == 6:
+                    self.eliminate(value, now)
+                else:
+                    require(
+                        isinstance(value, dict) and set(value) == {"fallen", "visions"}
+                    )
+                    fallen, visions = value["fallen"], value["visions"]
+                    require(
+                        isinstance(fallen, list)
+                        and len(fallen) <= 2
+                        and all(isinstance(p, str) and p in self.alive for p in fallen)
+                        and len(set(fallen)) == len(fallen)
+                    )
+                    require(
+                        isinstance(visions, dict)
+                        and sorted(visions) == sorted(self.alive)
+                    )
+                    for box in visions.values():
+                        binary(box, 29)
+                    self.visions = visions
+                    self.fallen = fallen
+                    self.victim = fallen[0] if fallen else ""
+                    self.eliminated_at = Phase.RESOLVE
+                    self.alive = [p for p in self.alive if p not in fallen]
+                    self.transition(Phase.CHECK, now)
             case Phase.VOTE, "vote":
+                require(now >= self.vote_opens, "Discussion is still open")
                 require(
                     actor in self.alive
                     and actor not in self.votes

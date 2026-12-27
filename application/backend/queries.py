@@ -14,6 +14,8 @@ def summary(game):
     return {
         "id": game.id,
         "phase": game.phase,
+        "capacity": game.capacity,
+        "vote_opens": game.vote_opens,
         "turn": game.turn,
         "deadline": game.deadline,
         "pending": game.pending,

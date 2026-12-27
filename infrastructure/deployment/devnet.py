@@ -31,8 +31,14 @@ def check_ports(existing):
 
 
 def main(args):
+    test = args[0] if args in (["--test"], ["--test-dispute"]) else ""
+    dispute = test == "--test-dispute"
+    if test:
+        args = []
     if len(args) > 1 or (args and not re.fullmatch(ADDRESS, args[0])):
-        raise SystemExit("Usage: ./start devnet [0xLOCAL_APPLICATION]")
+        raise SystemExit(
+            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-dispute]"
+        )
     if not hasattr(termios, "tcsetwinsize"):
         raise SystemExit("Install Python 3.11 or newer first.")
     check_ports(args)
@@ -64,7 +70,9 @@ def main(args):
             )
             master, slave = pty.openpty()
             termios.tcsetwinsize(slave, (32, 120))
-            node = launch("prt", stdin=slave, stdout=slave, stderr=slave)
+            node = launch(
+                "dispute" if dispute else "prt", stdin=slave, stdout=slave, stderr=slave
+            )
             os.close(slave)
             ready = threading.Event()
             interactive = threading.Event()
@@ -95,12 +103,30 @@ def main(args):
             while not ready.wait(1):
                 if node.poll() is not None or time.monotonic() > end:
                     raise SystemExit(f"Cartesi startup failed. See {LOG}")
+        if dispute:
+            if launch("verify", app).wait():
+                raise SystemExit("Dispute verification failed.")
+            return
         print(f"Funding six Anvil seats through the ERC-20 Portal for {app}")
         if launch("mock", app).wait():
             raise SystemExit("Could not fund the local game.")
         keeper = launch("keeper", app, "--submit")
         web = launch("web", app)
         print("Open http://127.0.0.1:5174/ when Vite is ready. Ctrl+C stops the game.")
+        if test:
+            end = time.monotonic() + 60
+            while web.poll() is None and time.monotonic() < end:
+                with socket.socket() as sock:
+                    if sock.connect_ex(("127.0.0.1", 5174)) == 0:
+                        break
+                time.sleep(1)
+            else:
+                raise SystemExit("Web launcher failed")
+            if launch("test-devnet").wait():
+                raise SystemExit("Browser devnet checks failed.")
+            if launch("test-wallet").wait():
+                raise SystemExit("Wallet browser checks failed.")
+            return
         while True:
             for child in (node, keeper, web):
                 if child and child.poll() is not None:
