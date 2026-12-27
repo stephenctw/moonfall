@@ -102,7 +102,7 @@ const inputBox = "0xEbE915623f5887426C23C89fbD1de5c497e0e08E";
 const initial = await inspect();
 assert.equal(initial.assets.token, token);
 assert.equal(initial.assets.portal, portal);
-for (const account of addresses.slice(0, 6)) {
+for (const account of addresses.slice(0, 9)) {
   const call = (address, functionName, ...args) =>
     mined(client.writeContract({ account, address, functionName, args, abi }));
   const who = account.toLowerCase();
@@ -122,7 +122,7 @@ for (const account of addresses.slice(0, 6)) {
   await call(portal, "depositErc20Tokens", token, app, amount, "0x");
   console.log("Deposited", who);
 }
-for (const p of addresses.slice(0, 6)) {
+for (const p of addresses.slice(0, 9)) {
   const who = p.toLowerCase();
   await waitFor(who, (data) => data.balances[who] >= 20000);
 }

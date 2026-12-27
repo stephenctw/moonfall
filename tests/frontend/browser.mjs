@@ -152,7 +152,7 @@ async function independentSeats() {
       living.map(async (i) => {
         if (i === wolf)
           await seats[i].getByLabel("Target").selectOption(address(victim));
-        await button(seats[i], i === wolf ? "Hunt" : "Sleep").click();
+        await button(seats[i], i === wolf ? "Hunt" : "Noop").click();
       }),
     );
     const host = seats[moderator];
@@ -162,6 +162,10 @@ async function independentSeats() {
       address(victim),
     );
     await button(host, "Announce victim").click();
+    await host.getByText(/Last words ·/).waitFor();
+    await host
+      .getByText(/Last words ·/)
+      .waitFor({ state: "detached", timeout: 24000 });
 
     await Promise.all(
       living
@@ -172,7 +176,7 @@ async function independentSeats() {
         }),
     );
 
-    await button(host, "Run verification").click();
+    await button(host, "Run verification").click({ timeout: 24000 });
     await Promise.all(
       living.map((i) =>
         seats[i].getByRole("button", { name: /Challenge ·/ }).click(),
@@ -220,14 +224,10 @@ async function match(scenario) {
   }
   const checkVictory = async (i) => {
     await seat(moderator);
-    await page.waitForFunction(async (id) => {
-      const response = await fetch("/inspect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game: id }),
-      });
-      return (await response.json()).phase !== "check";
-    }, room);
+    // Allow the moderator's 15-second last words window before auto-check.
+    const until = Date.now() + 24000;
+    while ((await inspect()).phase === "check" && Date.now() < until)
+      await new Promise((resolve) => setTimeout(resolve, 200));
     const game = await inspect();
     assert.equal(game.victim, address(i));
     assert.equal(game.history.at(-1).action, "check");
@@ -321,7 +321,7 @@ async function match(scenario) {
         await chooseSeat(target);
         assert.equal(await page.locator(".ballot").count(), 0);
         await click("Hunt");
-      } else await click("Sleep");
+      } else await click("Noop");
       if (scenario === "village" && i === alive[0]) {
         await page.waitForFunction(
           () =>
@@ -343,13 +343,32 @@ async function match(scenario) {
   };
   try {
     await page.goto(url);
+    const credit = page.getByRole("link", { name: "Powered by Cartesi" });
+    await credit.waitFor();
+    assert.equal(await credit.getAttribute("href"), "https://cartesi.io/");
     const initial = (await inspect("")).balances;
     if (scenario === "village") {
       await checkLayout("lobby");
       await page.getByRole("button", { name: "How to play" }).click();
-      await page.getByRole("dialog").waitFor();
+      const guide = page.getByRole("dialog");
+      await guide.waitFor();
+      await guide.getByRole("button", { name: "Pack rules" }).click();
+      await guide.getByRole("table").waitFor();
+      await guide.getByText(/first valid wolf order/).waitFor();
+      await page.setViewportSize({ width: 360, height: 760 });
+      assert.ok(
+        await guide.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+      await page.setViewportSize({ width: 1280, height: 820 });
       await page.keyboard.press("Escape");
       await page.getByRole("dialog").waitFor({ state: "hidden" });
+      await page.getByLabel("Table size").selectOption("9");
+      await page.getByLabel("Seat deposit").selectOption("1");
+      await page.getByLabel("Gas price").fill("0.1");
+      await page.getByText("Each seat · 2500 test CTSI").waitFor();
+      await page.getByText(/winning wolf 6840/).waitFor();
+      await page.getByLabel("Table size").selectOption("6");
+      await page.getByText("No deposit required").waitFor();
     }
     await page.getByPlaceholder("pine-hollow").fill(room);
     await page.getByLabel("Seat deposit").selectOption("1");

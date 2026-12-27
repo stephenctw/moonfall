@@ -1,5 +1,7 @@
+import { CartesiCredit } from "./CartesiCredit";
 import { History, remember, rememberSettled } from "./History";
-import { Guide, Icon } from "./Village";
+import { Guide } from "./Guide";
+import { Icon } from "./Village";
 import { Ambience } from "./Scene";
 import { Invite, Avatar, useProfile } from "./Social";
 import { Alerts } from "./Alerts";
@@ -31,7 +33,7 @@ import {
   useWaiting,
   type WaitingRoom,
 } from "../../infrastructure/networking/Waiting";
-import { useRegistration } from "../../infrastructure/wallet/useRegistration";
+import { CreateRoom, useRoomSettings } from "./CreateRoom";
 import { retainUntilFinal } from "../../infrastructure/cartesi/safety";
 import { Table } from "./Game";
 import { duration, urgency } from "./Deadline";
@@ -49,8 +51,6 @@ function nextSeat(game: Game) {
 function App({ menu }: { menu?: React.ReactNode }) {
   const [who, choose] = useState(app ? "" : demos[0]),
     [id, open] = useState(/^[a-z0-9-]{1,32}$/.test(initial) ? initial : ""),
-    [capacity, size] = useState(6),
-    [discussion, talk] = useState(app ? 30 : 0),
     [avatar, decorate] = useState(""),
     [g, setGame] = useState<Game>(),
     [released, release] = useState(""),
@@ -59,10 +59,6 @@ function App({ menu }: { menu?: React.ReactNode }) {
     [offline, connection] = useState(""),
     [error, warn] = useState(""),
     [busy, wait] = useState(false),
-    [level, tier] = useState(0),
-    [gas, setGas] = useState(1),
-    [rate, setRate] = useState(125000),
-    [room, edit] = useState(""),
     [page, turnPage] = useState(0),
     [history, historyPage] = useState(0),
     [mine, show] = useState(false);
@@ -81,14 +77,10 @@ function App({ menu }: { menu?: React.ReactNode }) {
       />
     </>
   );
-  const registration = useRegistration(gas, rate);
-  const { budget, reserve, lag } = registration;
-  const fee = level ? reserve : 0;
-  const minimum = Math.max(2500, Math.ceil(fee / 4) * 100);
-  const stake = minimum * level;
-  const unavailable =
-    !!level &&
-    (stake > 20000 || registration.unavailable || !Number.isSafeInteger(stake));
+  const settings = useRoomSettings();
+  const { room, edit, capacity, discussion, stake, fee, registration } =
+    settings;
+  const { lag } = registration;
   const [now, setNow] = useState(0);
   const clock = React.useRef(0);
   useEffect(() => {
@@ -190,12 +182,12 @@ function App({ menu }: { menu?: React.ReactNode }) {
     }
   }
   const reserved = waiting.rooms.find((r) => r.id === id);
-  function unsafe(amount: number) {
+  function unsafe(amount: number, size: number) {
     return (
       !!amount &&
       (!lobby ||
         (lobby.balances[who] ?? lobby.initial) < amount ||
-        registration.unsafe(amount))
+        registration.unsafe(amount, size))
     );
   }
   function reserveRoom(action: "create" | "join" | "leave") {
@@ -246,7 +238,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
             start.players[0] !== who)
         )
           throw Error("All reservations are required");
-        await registration.verifyMargin(debit);
+        await registration.verifyMargin(debit, start?.capacity ?? g?.capacity);
         if (start) {
           const view = await inspect("", undefined, { room: game });
           if (view.exists) throw Error("This room name is already in use");
@@ -313,10 +305,13 @@ function App({ menu }: { menu?: React.ReactNode }) {
   return (
     <main>
       <header>
-        <button className="brand" onClick={() => open("")}>
-          <Icon id="moon" />
-          Moonfall
-        </button>
+        <div className="brand-stack">
+          <button className="brand" onClick={() => open("")}>
+            <Icon id="moon" />
+            Moonfall
+          </button>
+          <CartesiCredit />
+        </div>
         <small className="mode">
           {remote
             ? realFunds
@@ -426,7 +421,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
                 Switch to {name(next)} →
               </button>
             )}
-            <Guide />
+            <Guide pack={(g?.capacity ?? reserved?.capacity) === 9} />
           </div>
           <Invite key={id} id={id} />
           {app &&
@@ -479,11 +474,18 @@ function App({ menu }: { menu?: React.ReactNode }) {
             {g?.id === id ? (
               <Table
                 key={id + who}
-                blocked={unsafe(g.stake)}
+                blocked={unsafe(g.stake, g.capacity)}
                 withdrawal={watch ? undefined : lobby?.withdrawals[who]?.[0]}
                 avatars={reserved?.avatars ?? profile?.avatars}
                 watch={watch}
-                {...{ g, who: watch ? "" : who, play, busy, now, reserve }}
+                {...{
+                  g,
+                  who: watch ? "" : who,
+                  play,
+                  busy,
+                  now,
+                  reserve: registration.reserveFor(g.capacity),
+                }}
               />
             ) : reserved ? (
               <Waiting
@@ -492,7 +494,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
                 nameField={nameField}
                 who={watch ? "" : who}
                 busy={busy || !waiting.online}
-                disabled={unsafe(reserved.stake) || !who}
+                disabled={unsafe(reserved.stake, reserved.capacity) || !who}
                 onAction={reserveRoom}
                 onStart={(opt, password) =>
                   play("create", undefined, opt, password, reserved)
@@ -672,117 +674,12 @@ function App({ menu }: { menu?: React.ReactNode }) {
                 </button>
               ))}
             </section>
-            <article className="create">
-              <h2>
-                <Icon id="add" /> Start a game
-              </h2>
-              {nameField}
-              <label>
-                Room name
-                <input
-                  value={room}
-                  placeholder="pine-hollow"
-                  maxLength={32}
-                  onChange={(e) => edit(e.target.value)}
-                />
-              </label>
-              <label>
-                Seat deposit
-                <select
-                  disabled={capacity === 9}
-                  value={level}
-                  onChange={(e) => tier(+e.target.value)}
-                >
-                  {[0, 1, 2].map((n) => (
-                    <option value={n} key={n}>
-                      {n ? n * minimum + " " + unit : "Free"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Table size
-                <select
-                  value={capacity}
-                  onChange={(e) => {
-                    size(+e.target.value);
-                    if (+e.target.value === 9) tier(0);
-                  }}
-                >
-                  <option value="6">Classic · Six seats</option>
-                  <option value="9">Pack · Nine seats · Free</option>
-                </select>
-              </label>
-              <label>
-                Discussion before voting
-                <select
-                  value={discussion}
-                  onChange={(e) => talk(+e.target.value)}
-                >
-                  {[0, 15, 30, 60].map((s) => (
-                    <option key={s} value={s}>
-                      {s ? s + " seconds" : "Immediate voting"}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p>
-                {stake
-                  ? "Each seat · " + stake + " " + unit
-                  : "No deposit required"}
-              </p>
-              {level > 0 && (
-                <>
-                  <label>
-                    Gas price · gwei
-                    <input
-                      type="number"
-                      min="0.001"
-                      step="0.1"
-                      value={gas}
-                      onChange={(e) => setGas(+e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    CTSI per ETH
-                    <input
-                      type="number"
-                      min="1"
-                      value={rate}
-                      onChange={(e) => setRate(+e.target.value)}
-                    />
-                  </label>
-                  <p>
-                    Reserve for 2.4M gas at {budget.toFixed(3)} gwei · {fee}{" "}
-                    CTSI per seat
-                  </p>
-                  {unavailable ? (
-                    <p>Fee budget outside test limits. Choose free play.</p>
-                  ) : (
-                    <p>
-                      Actual costs can exceed this estimate. Missed turns can
-                      cost the full deposit. Host fee · {(stake * 4) / 100} CTSI
-                      per seat once the room fills. Estimated net · Villager +
-                      {(stake * 16) / 100 - fee}, wolf +
-                      {(stake * 76) / 100 - fee}, moderator +
-                      {(stake * 12) / 100 - fee} CTSI
-                    </p>
-                  )}
-                </>
-              )}
-              <p>
-                Reserve seats off-chain. No gas or stake until all are ready and
-                registration begins.
-              </p>
-              <button
-                disabled={
-                  !who || !waiting.online || !room || busy || !!unavailable
-                }
-                onClick={() => reserveRoom("create")}
-              >
-                Create room
-              </button>
-            </article>
+            <CreateRoom
+              settings={settings}
+              nameField={nameField}
+              disabled={!who || !waiting.online || busy}
+              create={() => void reserveRoom("create")}
+            />
           </div>
         </>
       )}

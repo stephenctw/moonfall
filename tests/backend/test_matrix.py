@@ -136,7 +136,7 @@ class EvidenceMatrix(MatchCase):
                     )
                 self.submit(wolf, "challenge", now=now)
 
-    def test_every_subset_of_bad_sleep_orders_and_missing_announcement(self):
+    def test_every_subset_of_bad_noop_orders_and_missing_announcement(self):
         origin = deepcopy(self.state)
         for count in range(5):
             for offenders in itertools.combinations(players[2:], count):

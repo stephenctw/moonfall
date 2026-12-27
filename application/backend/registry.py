@@ -13,7 +13,7 @@ from .game import Game, Phase
 from .queries import accounting, lobby, summary
 from .replay import verify, verify_timeout
 from .rewards import INITIAL, payouts, validate_stake
-from .rules import SESSION_ACTIONS
+from .rules import PACK_SEATS, SESSION_ACTIONS
 
 
 class Registry:
@@ -135,14 +135,12 @@ class Registry:
             require(room not in self.games, "Room already exists")
             stake = cmd.get("stake")
             fee = cmd.get("fee", 100 if stake else 0)
-            validate_stake(stake, fee)
             capacity, discussion = cmd.get("capacity", 6), cmd.get("discussion", 0)
             require(
-                type(capacity) is int
-                and capacity in (6, 9)
-                and (capacity == 6 or not stake),
+                type(capacity) is int and capacity in (6, PACK_SEATS),
                 "Invalid table size or stake",
             )
+            validate_stake(stake, fee, capacity)
             require(
                 type(discussion) is int and discussion in (0, 15, 30, 60),
                 "Unsupported discussion time",

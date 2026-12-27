@@ -1,9 +1,10 @@
+import { packChoices, resolvePack } from "./pack";
 import { discuss, type Discussion } from "./discussion";
 import { seatNames } from "../../infrastructure/networking/names";
 import {
+  NOOP,
   deal,
   validRole,
-  resolvePack,
   draw,
   move,
   register,
@@ -43,6 +44,10 @@ export function humanSeats(g: Game, mode: Mode) {
 export function decision(g: Game, mode: Mode) {
   if (g.phase === "night" || g.phase === "vote") {
     const humans = humanSeats(g, mode);
+    // In a practice hunt let humans submit before the bot batch, otherwise
+    // a human wolf would always lose the race to their simulated partner.
+    if (g.phase === "night" && g.capacity === 9 && g.stage === "hunt")
+      return humans.find((p) => g.pending.includes(p));
     // Independent bots must finish their own turns before a human can time out.
     if (!g.pending.some((p) => !humans.includes(p)))
       return humans.find((p) => g.pending.includes(p));
@@ -66,10 +71,25 @@ async function action(
         throw Error("Role delivery failed");
       return ["confirm", null];
     case "night": {
+      if (g.capacity === 9) {
+        let order = target;
+        if (order === undefined) {
+          const c = await packChoices(g, actor);
+          if (c.canHeal) order = "+";
+          else if (
+            c.options.length &&
+            (c.label !== "Poison" || Math.random() < 0.25)
+          ) {
+            const options = c.options.filter((p) => p !== c.mate);
+            order = String(seats(g).indexOf(choose(options, actor)));
+          } else order = NOOP;
+        }
+        return ["move", await move(g, actor, order)];
+      }
       const active = (await role(g, actor)) !== "V";
       const order = active
         ? String(seats(g).indexOf(target ?? choose(g.alive, actor)))
-        : "-";
+        : NOOP;
       return ["move", await move(g, actor, order)];
     }
     case "resolve": {

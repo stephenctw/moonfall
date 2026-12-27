@@ -406,6 +406,25 @@ body {
   padding: 0;
   background: none;
 }
+.brand-stack {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.cartesi-credit {
+  color: #acbcd2;
+  font: 12px/1.5 system-ui;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+.cartesi-credit b {
+  color: #90e3c6;
+}
+.cartesi-credit:hover,
+.cartesi-credit:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .brand .icon {
   color: #ffc374;
 }
@@ -1216,4 +1235,53 @@ select:focus-visible {
 .invite svg {
   display: block;
   margin: 0.75rem 0;
+}
+
+dialog.rulebook {
+  width: min(610px, 94vw);
+  max-height: 88dvh;
+  padding: 0 22px 18px;
+  overscroll-behavior: contain;
+}
+.rulebook > .bar {
+  position: sticky;
+  top: 0;
+  background: #111e2b;
+  z-index: 1;
+}
+.rulebook .guide-switch {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.rulebook .guide-switch button {
+  flex: 1;
+  padding: 9px;
+}
+.guide-switch [aria-pressed="false"] {
+  background: #223349;
+  color: #d7e6ff;
+}
+.rulebook .pack-rules table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94rem;
+}
+.rulebook .pack-rules :is(td, th) {
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid #384d64;
+  padding: 10px 5px;
+  white-space: normal;
+}
+.rulebook .pack-rules th {
+  color: #ffcf87;
+  width: 25%;
+}
+.rulebook .pack-rules th:last-child {
+  width: auto;
+}
+.rulebook .pack-rules p {
+  font-size: 1rem;
+  color: #dae6f4;
 }

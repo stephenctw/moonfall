@@ -57,7 +57,7 @@ class EvidenceTests(MatchCase):
         self.assertEqual(result["payouts"][b], 0)
         self.assertEqual(result["payouts"][mod], 2880)
 
-    def test_bad_sleeps_and_missing_moderator_announcement(self):
+    def test_bad_noops_and_missing_moderator_announcement(self):
         self.orders(a, {b: "1", c: "2"})
         result = self.interrupt()
         self.assertEqual(result["penalties"], {mod: 2500, b: 2500, c: 2500})

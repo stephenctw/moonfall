@@ -14,9 +14,7 @@ from pathlib import Path
 
 ADDRESS = r"0x[0-9a-fA-F]{40}"
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-DEPLOYED = re.compile(
-    r"moonfall contract deployed at (" + ADDRESS + ")"
-)
+DEPLOYED = re.compile(r"moonfall contract deployed at (" + ADDRESS + ")")
 LOG = Path(".moonfall/devnet.log")
 
 
@@ -31,13 +29,13 @@ def check_ports(existing):
 
 
 def main(args):
-    test = args[0] if args in (["--test"], ["--test-dispute"]) else ""
+    test = args[0] if args in (["--test"], ["--test-pack"], ["--test-dispute"]) else ""
     dispute = test == "--test-dispute"
     if test:
         args = []
     if len(args) > 1 or (args and not re.fullmatch(ADDRESS, args[0])):
         raise SystemExit(
-            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-dispute]"
+            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-pack|--test-dispute]"
         )
     if not hasattr(termios, "tcsetwinsize"):
         raise SystemExit("Install Python 3.11 or newer first.")
@@ -107,9 +105,17 @@ def main(args):
             if launch("verify", app).wait():
                 raise SystemExit("Dispute verification failed.")
             return
-        print(f"Funding six Anvil seats through the ERC-20 Portal for {app}")
+        print(f"Funding nine Anvil seats through the ERC-20 Portal for {app}")
         if launch("mock", app).wait():
             raise SystemExit("Could not fund the local game.")
+        if test:
+            subprocess.run(
+                ["node", "tests/frontend/devnet.mjs", app, "--pack"],
+                env=env,
+                check=True,
+            )
+            if test == "--test-pack":
+                return
         keeper = launch("keeper", app, "--submit")
         web = launch("web", app)
         print("Open http://127.0.0.1:5174/ when Vite is ready. Ctrl+C stops the game.")

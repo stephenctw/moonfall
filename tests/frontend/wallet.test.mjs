@@ -376,57 +376,9 @@ test("registration respects the manual gas floor and rounds up the live quote wi
     budget: 3,
     reserve: 900,
   });
+  assert.equal(estimateGasReserve(1, 0, 125000, 9).reserve, 600);
+  assert.equal(estimateGasReserve(1, 2, 125000, 9).reserve, 1800);
   assert.equal(estimateGasReserve(0.333, 0, 125000).reserve, 100);
-});
-
-test("Pack dawn reports stay seat-specific and match the night orders", async () => {
-  const crypto = await server.ssrLoadModule("/application/frontend/crypto.ts");
-  const g = {
-    id: "new-moon",
-    moderator: who,
-    round: 1,
-    capacity: 9,
-    keys: {},
-    moves: {},
-  };
-  const actors = [
-    who,
-    ...Array.from(
-      { length: 8 },
-      (_, i) => "0x" + String(i + 10).padStart(40, "0"),
-    ),
-  ];
-  const clear = crypto.temporaryKeys(g.id);
-  try {
-    for (const p of actors) g.keys[p] = (await crypto.register(g.id, p)).key;
-    g.alive = crypto.seats(g);
-    g.roles = await crypto.deal(g);
-    const roles = await Promise.all(g.alive.map((p) => crypto.role(g, p)));
-    assert.equal([...roles].sort().join(""), "CHSVVVWW");
-    const seat = (r) => g.alive[roles.indexOf(r)];
-    for (const [i, p] of g.alive.entries()) {
-      const order = { V: "-", W: "H", H: "W", C: "V", S: "W" }[roles[i]];
-      g.moves[p] = await crypto.move(
-        g,
-        p,
-        order === "-" ? "-" : String(roles.indexOf(order)),
-      );
-    }
-    const { fallen, visions } = await crypto.resolvePack(g);
-    assert.deepEqual(fallen, [seat("H"), seat("W")]);
-    assert.ok(Object.values(visions).every((box) => box.length === 58));
-    g.visions = visions;
-    assert.deepEqual(await crypto.vision(g, seat("S")), {
-      target: seat("W"),
-      answer: "W",
-    });
-    assert.equal((await crypto.vision(g, seat("C"))).answer, "-");
-    g.visions[seat("S")] = g.visions[seat("C")];
-    assert.equal((await crypto.vision(g, seat("S"))).answer, "?");
-    assert.deepEqual(Object.keys(localStorage), []);
-  } finally {
-    clear();
-  }
 });
 
 test("wallet match history deduplicates results and stores no game secrets", async () => {

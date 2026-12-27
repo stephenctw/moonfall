@@ -1,4 +1,5 @@
 // Loopback only. No transcripts, audio files or game commands.
+import { canSpeak, canWhisper } from "./speech.mjs";
 import { profileStore } from "./profiles.mjs";
 import { waitingRelay } from "./waiting.mjs";
 import { WebSocketServer, WebSocket } from "ws";
@@ -78,6 +79,9 @@ server.on("connection", (socket, req) => {
     randomUUID();
   const emit = (data) => socket.send(JSON.stringify(data));
   emit({ challenge });
+  // Reuse one short-lived inspection for consecutive microphone frames.
+  let voiceState,
+    refreshAt = 0;
   let authenticating = false,
     remaining = 70;
   const timer = setInterval(() => {
@@ -117,6 +121,28 @@ server.on("connection", (socket, req) => {
         return;
       }
       if (binary && data.length !== 1024) return;
+      if (!binary && data.toString().startsWith("!pack:")) {
+        const [, to, box] = data.toString().split(":");
+        if (
+          !/^[a-f0-9]{58,1700}$/.test(box) ||
+          !canWhisper(await inspect(room), actor, to)
+        )
+          return;
+        for (const peer of server.clients) {
+          if (
+            peer.room === room &&
+            peer.actor === to &&
+            peer.readyState === WebSocket.OPEN
+          )
+            peer.send(JSON.stringify({ actor, box }));
+        }
+        return;
+      }
+      if (!binary || Date.now() >= refreshAt) {
+        voiceState = inspect(room);
+        refreshAt = Date.now() + 500;
+      }
+      if (!canSpeak(await voiceState, actor)) return;
       const text = binary ? "" : data.toString().trim().slice(0, 400);
       if (!binary && !text) return;
       for (const peer of server.clients) {

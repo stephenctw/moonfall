@@ -1,3 +1,4 @@
+import { StakePreview } from "./StakePreview";
 import { Replay } from "./Review";
 import { Village, Icon } from "./Village";
 import { app, unit } from "../../infrastructure/deployment/deployment";
@@ -105,23 +106,17 @@ export function Table({
       ? []
       : g.phase === "vote" && g.pending.includes(who)
         ? g.candidates
-        : g.phase === "night" && alive && !g.moves[who] && actions[secret]
+        : g.capacity !== 9 &&
+            g.phase === "night" &&
+            alive &&
+            !g.moves[who] &&
+            actions[secret]
           ? g.alive.filter((p) => p !== who)
           : g.phase === "resolve" && mod && g.capacity !== 9
             ? g.alive
             : [];
   const fees = g.stake > 0 && !closed && (
-    <p>
-      Missing a deadline forfeits your full deposit. Host fee ·{" "}
-      {(g.stake * 4) / 100} CTSI per seat once the room fills. Estimated cost
-      per seat · {cost} CTSI. Estimated net for a moderator{" "}
-      {(g.stake * 12) / 100 - cost}, winning villager{" "}
-      {(g.stake * 16) / 100 - cost}, winning wolf {(g.stake * 76) / 100 - cost}.
-      Actual gas costs can vary.
-      {cost * 3 > g.stake * 0.12 && (
-        <strong> This room is below the current fee margin.</strong>
-      )}
-    </p>
+    <StakePreview capacity={g.capacity} stake={g.stake} cost={cost} />
   );
   return (
     <>
@@ -131,7 +126,11 @@ export function Table({
           <Icon id={g.phase === "vote" ? "sun" : "moon"} /> {g.id} / Round{" "}
           {g.round} / Turn {g.turn}
         </small>
-        <h1>{titles[g.phase]}</h1>
+        <h1>
+          {g.stage === "ballot" && ["night", "resolve"].includes(g.phase)
+            ? "Ballot response · " + name(g.victim) + " voted out"
+            : titles[g.phase]}
+        </h1>
       </div>
       {g.phase === "audit" && g.interruption.missing && (
         <p>
@@ -150,6 +149,13 @@ export function Table({
           {g.candidates.length < g.alive.length &&
             "Runoff · Only tied candidates are eligible. "}
           Votes are public and final.
+        </p>
+      )}
+      {g.phase === "check" && (
+        <p role="status">
+          {g.fallen.length
+            ? g.fallen.map(name).join(", ") + " eliminated"
+            : "Peaceful night · Everyone survived"}
         </p>
       )}
       {!closed && <Deadline g={g} who={who} now={now} />}
@@ -220,7 +226,9 @@ export function Table({
                 {mod
                   ? "Resolve the night orders and verify the match."
                   : secret === "W"
-                    ? "Reach parity with the villagers to win."
+                    ? g.capacity === 9
+                      ? "Eliminate all ordinary villagers or all special roles."
+                      : "Reach parity with the villagers to win."
                     : secret === "V"
                       ? "Find and vote out every wolf."
                       : ""}
@@ -256,7 +264,7 @@ export function Table({
               </fieldset>
             )}
           </article>
-          {member && !closed && <Chat room={g.id} who={who} />}
+          {member && !closed && <Chat key={g.id + who} game={g} who={who} />}
           {g.phase !== "lobby" && fees && (
             <details>
               <summary>

@@ -1,3 +1,5 @@
+import { validTerms } from "../../application/economy";
+import { StakePreview } from "../../application/frontend/StakePreview";
 import { useEffect, useRef, useState } from "react";
 import { stringToHex, type Address } from "viem";
 import { app, chatUrl, unit } from "../deployment/deployment";
@@ -97,7 +99,6 @@ export function useWaiting(who: string) {
               validInvite(r.invited, r.capacity) &&
               [6, 9].includes(r.capacity) &&
               [0, 15, 30, 60].includes(r.discussion) &&
-              (r.capacity === 6 || !r.stake) &&
               r.avatars &&
               r.players.every((p) => avatars.includes(r.avatars[p])) &&
               r.players.length <= r.capacity &&
@@ -110,16 +111,9 @@ export function useWaiting(who: string) {
               Object.entries(r.names).every(
                 ([p, n]) => r.players.includes(p) && !!n && cleanName(n) === n,
               ) &&
-              Number.isSafeInteger(r.stake) &&
-              Number.isSafeInteger(r.fee) &&
               Number.isSafeInteger(r.starting) &&
               Number.isSafeInteger(r.expires) &&
-              ((r.stake === 0 && r.fee === 0) ||
-                (r.stake >= 2500 &&
-                  r.stake <= 20000 &&
-                  r.stake % 100 === 0 &&
-                  r.fee > 0 &&
-                  r.fee * 25 <= r.stake)),
+              validTerms(r.capacity, r.stake, r.fee),
           )
         )
           return ws.close();
@@ -338,6 +332,13 @@ export function Waiting({
             Keep this tab connected. The first seat starts registration when all
             seats are ready. Discussion · {room.discussion}s.
           </p>
+          {room.stake > 0 && (
+            <StakePreview
+              capacity={room.capacity}
+              stake={room.stake}
+              cost={room.fee}
+            />
+          )}
           {room.starting ? (
             <p role="status">
               Registration requested. Waiting for the game to appear. If

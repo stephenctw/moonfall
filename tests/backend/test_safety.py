@@ -54,7 +54,7 @@ class SafetyTests(MatchCase):
         self.assertEqual(self.game.result["penalties"], {mod: 2500})
         self.submit(b, "challenge", now=762)
 
-    def test_independent_absence_and_invalid_sleep(self):
+    def test_independent_absence_and_invalid_noop(self):
         self.orders(a, {b: "1"})
         self.send(mod, "kill", a)
         self.check()

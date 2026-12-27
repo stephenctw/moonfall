@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { usePlayerName } from "../../infrastructure/networking/players";
-import { vision } from "./crypto";
+import { vision } from "./pack";
 import type { Game } from "./model";
 
 export const labels: Record<string, string> = {
@@ -13,16 +13,13 @@ export const labels: Record<string, string> = {
 };
 export const actions: Record<string, string> = {
   W: "Hunt",
-  S: "Inspect",
-  C: "Protect",
-  H: "Aim",
 };
 export function Vision({ g, who }: { g: Game; who: string }) {
   const name = usePlayerName();
   const [report, set] = useState("");
   useEffect(() => {
     let active = true;
-    if (g.phase === "vote" && g.visions?.[who])
+    if (g.phase === "vote" && g.visions?.["hunt:" + g.round]?.[who])
       vision(g, who)
         .then(({ target, answer }) => {
           if (active)
@@ -109,11 +106,12 @@ export function Scene({ g }: { g: Game }) {
     <>
       {g.capacity === 9 && (
         <details>
-          <summary>Pack · Night powers</summary>Two wolves hunt independently
-          and can hit each other. Priority rotates in living seat order each
-          night. The Witch shields one other seat from the hunt. A hunted Hunter
-          takes their target with them. The Seer learns one player’s side at
-          dawn. Wolves win at parity.
+          <summary>Pack · Night powers</summary>Two wolves share one attack. The
+          first valid order in InputBox wins. The Seer learns a side. The Witch
+          has one antidote and one poison, can use one per night and cannot save
+          herself. A poisoned Hunter cannot shoot. Wolves win by eliminating all
+          ordinary villagers or all special roles. The village wins by
+          eliminating both wolves.
         </details>
       )}
       {(g.phase === "night" || g.phase === "vote") && (

@@ -26,10 +26,24 @@ def completed(room, accounts=players, honest=True):
 
 
 def main(room, *accounts, honest=False):
+    if len(accounts) == 9:
+        from .pack_scenario import PaidPackScenario
+
+        match = PaidPackScenario()
+        match.initial_room = room
+        match.players = accounts
+        match.setUp()
+        match.finish_wolf_win()
+        match.send(match.wolves[0], "challenge")
+        print(json.dumps(match.inputs))
+        return
     match = completed(room, accounts, honest)
     match.send(accounts[3], "challenge")
     print(json.dumps(match.commands))
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:8], honest="--honest" in sys.argv[8:])
+    main(
+        *(arg for arg in sys.argv[1:] if arg != "--honest"),
+        honest="--honest" in sys.argv,
+    )

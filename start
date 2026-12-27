@@ -132,5 +132,5 @@ case "${1:-devnet}" in
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL VITE_OPERATOR
    export VITE_APP="${2:?Pass the local application address}"
    with_chat vite application/frontend --mode devnet --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [devnet [APP|--test|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+ *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac

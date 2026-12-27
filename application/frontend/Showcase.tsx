@@ -1,13 +1,11 @@
+import { lastWords } from "../../infrastructure/networking/speech.mjs";
+import { PackTurn } from "./PackTurn";
+import { CartesiCredit } from "./CartesiCredit";
 import { useEffect, useState } from "react";
-import {
-  cleanName,
-  nameHelp,
-  available,
-} from "../../infrastructure/networking/names";
-import {
-  PlayerNames,
-  usePlayerName,
-} from "../../infrastructure/networking/players";
+import { DemoMenu, titles } from "./DemoMenu";
+import { Report } from "./DemoReport";
+import { Guide } from "./Guide";
+import { PlayerNames } from "../../infrastructure/networking/players";
 import {
   decision,
   humanSeats,
@@ -18,7 +16,7 @@ import {
 import { Deadline } from "./Deadline";
 import { consensus, inspect } from "../../infrastructure/cartesi/network";
 import { rpc } from "../../infrastructure/wallet/client";
-import { Avatar } from "./Social";
+
 import { Ambience, Scene, Vision, actions, labels } from "./Scene";
 import { Alerts } from "./Alerts";
 import { role } from "./crypto";
@@ -27,26 +25,6 @@ import { DemoChat, useDiscussion } from "./DemoChat";
 import { Replay } from "./Review";
 import type { Game } from "./model";
 
-type Launch = (
-  mode: Mode,
-  names: string[],
-  capacity?: number,
-  avatars?: string[],
-) => void;
-const titles: Record<Mode, string> = {
-  solo: "Play solo",
-  duo: "Pass and play",
-  watch: "Watch a match",
-  cheat: "Announce the wolf",
-  wrongVillager: "Announce the wrong villager",
-};
-const prompts: Record<Mode, string> = {
-  solo: "Play against the bots",
-  duo: "Two people on one device",
-  watch: "Six bots · spectator mode",
-  cheat: "The village appears to win immediately",
-  wrongVillager: "The wolf survives and the village votes",
-};
 const phases: Record<string, string> = {
   draw: "Drawing the moderator",
   deal: "Dealing encrypted roles",
@@ -58,188 +36,6 @@ const phases: Record<string, string> = {
   audit: "Verifying the match",
   closed: "Final report",
 };
-
-export function DemoMenu({ launch }: { launch: Launch }) {
-  const [avatars, decorate] = useState(["", ""]);
-  const [capacity, size] = useState(6);
-  const [setup, choose] = useState<"solo" | "duo">();
-  const [error, warn] = useState("");
-  if (setup)
-    return (
-      <section className="demo-menu">
-        <form
-          className="player-names"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const names = new FormData(event.currentTarget)
-              .getAll("player")
-              .map(cleanName);
-            if (names.some((n) => !n)) return warn(nameHelp);
-            if (!available(names[0], names.slice(1)))
-              return warn("Choose two different names.");
-            launch(setup, names, capacity, avatars.slice(0, names.length));
-          }}
-        >
-          <small>{titles[setup]}</small>
-          <select
-            aria-label="Table size"
-            value={capacity}
-            onChange={(e) => size(Number(e.target.value))}
-          >
-            <option value="6">Classic · 6 seats · 2,500 mCTSI per seat</option>
-            <option value="9">Pack · 9 seats · Free</option>
-          </select>
-          {(setup === "solo"
-            ? ["Your name"]
-            : ["Player 1 name", "Player 2 name"]
-          ).map((label, i) => (
-            <div key={label}>
-              <Avatar
-                value={avatars[i]}
-                change={(v) =>
-                  decorate(avatars.map((old, j) => (i === j ? v : old)))
-                }
-              />
-              <label>
-                {label}
-                <input
-                  required
-                  name="player"
-                  maxLength={20}
-                  autoFocus={!i}
-                  autoComplete="off"
-                />
-              </label>
-            </div>
-          ))}
-          {error && <p role="alert">{error}</p>}
-          <div className="bar">
-            <button type="submit">Start match</button>
-            <button
-              type="button"
-              onClick={() => {
-                choose(undefined);
-                warn("");
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      </section>
-    );
-  const choice = (mode: Mode) => (
-    <button
-      key={mode}
-      onClick={() =>
-        mode === "solo" || mode === "duo" ? choose(mode) : launch(mode, [])
-      }
-    >
-      {titles[mode]}
-      <span>{prompts[mode]}</span>
-    </button>
-  );
-  return (
-    <section className="demo-menu">
-      <small>Play Devnet · No MetaMask needed</small>
-      <div>
-        {choice("solo")}
-        {choice("duo")}
-        {choice("watch")}
-      </div>
-      <small>Catch a cheating moderator</small>
-      <div className="cheating-options">
-        {choice("cheat")}
-        {choice("wrongVillager")}
-      </div>
-      <p>
-        Local wallets sign automatically with mock CTSI. Keep this tab open
-        until settlement. Leaving discards your keys and can forfeit the stake.
-      </p>
-    </section>
-  );
-}
-
-function Report({
-  g,
-  challenge,
-  busy,
-}: {
-  g: Game;
-  challenge: () => void;
-  busy: boolean;
-}) {
-  const name = usePlayerName();
-  const fault = g.result.violations?.[0];
-  return (
-    <>
-      <h2>
-        {g.result.status === "incomplete"
-          ? "Match interrupted"
-          : fault
-            ? "Moderator caught"
-            : g.result.winner === "village"
-              ? "Villagers win"
-              : g.result.winner === "wolf"
-                ? g.capacity === 9
-                  ? "Wolves win"
-                  : "Wolf wins"
-                : "Match interrupted"}
-      </h2>
-      {g.result.missing && (
-        <p>
-          Time expired during {g.result.missing}. Missing seats ·{" "}
-          {g.result.pending?.map(name).join(", ")}
-        </p>
-      )}
-      {fault?.expected && (
-        <p>
-          <strong>{fault.reason}</strong> · The wolf targeted{" "}
-          {name(fault.expected)}. {name(fault.actor)} announced{" "}
-          {name(fault.actual!)} ({labels[g.result.roles?.[fault.actual!] ?? ""]}
-          ) instead. Replay invalidated the win and slashed the moderator’s full
-          stake.
-        </p>
-      )}
-      <small>mCTSI · {g.stake} per seat</small>
-      <table>
-        <thead>
-          <tr>
-            <th>Seat</th>
-            <th>Return</th>
-            <th>Net</th>
-          </tr>
-        </thead>
-        <tbody>
-          {Object.entries(g.result.payouts).map(([p, n]) => (
-            <tr key={p}>
-              <td>
-                {p === "deployer"
-                  ? "Host"
-                  : name(p) + (p === g.moderator ? " · Mod" : "")}
-              </td>
-              <td>{n}</td>
-              <td>{n - (p === "deployer" ? 0 : g.stake)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {g.challenges.length ? (
-        <p role="status">
-          Challenge verified · Replay confirmed the same result and payouts.
-        </p>
-      ) : (
-        <button disabled={busy} onClick={challenge}>
-          Challenge result
-        </button>
-      )}
-      <p>
-        A player challenge reruns the game verifier. A PRT dispute between
-        validators runs separately.
-      </p>
-    </>
-  );
-}
 
 function Match({
   mode,
@@ -271,6 +67,8 @@ function Match({
   const expired = !!g && now >= g.deadline;
   const discussing = g?.phase === "vote" && now < g.vote_opens;
   const who = g && !expired && !discussing ? decision(g, mode) : undefined;
+  const farewell =
+    g && lastWords(g).find((p: string) => humanSeats(g, mode).includes(p));
   const closed = g?.phase === "closed";
   useEffect(() => {
     if (!g || !snapshot || error) return;
@@ -338,7 +136,11 @@ function Match({
           .next(snapshot)
           .then(show)
           .catch((e) => fail(String(e))),
-      mode === "cheat" || mode === "wrongVillager" ? 850 : 550,
+      farewell
+        ? 15000
+        : mode === "cheat" || mode === "wrongVillager"
+          ? 850
+          : 550,
     );
     return () => clearTimeout(timer);
   }, [
@@ -385,7 +187,7 @@ function Match({
     g && who && secret
       ? g.phase === "vote"
         ? g.candidates
-        : actions[secret]
+        : g.capacity !== 9 && actions[secret]
           ? g.alive.filter((p) => p !== who)
           : []
       : [];
@@ -397,8 +199,12 @@ function Match({
           <button className="back" onClick={leave}>
             ← Back to lobby
           </button>
+          {g?.capacity === 9 && <Guide demo pack />}
           <Ambience />
-          <small>Anvil · Local mCTSI</small>
+          <div className="brand-stack">
+            <small>Anvil · Local mCTSI</small>
+            <CartesiCredit />
+          </div>
         </header>
         {error ? (
           <article>
@@ -443,7 +249,10 @@ function Match({
                 <article id="turn-controls" key={g.phase}>
                   <small>
                     {g.round ? "Round " + g.round + " · " : ""}
-                    {phases[g.phase]}
+                    {g.stage === "ballot" &&
+                    ["night", "resolve"].includes(g.phase)
+                      ? "Ballot response · " + name(g.victim) + " voted out"
+                      : phases[g.phase]}
                   </small>
                   {chat.talking && !who && (
                     <p>Hear the village out before the votes come in.</p>
@@ -503,38 +312,50 @@ function Match({
                         <>
                           <strong>{labels[secret]}</strong>
                           {secret === "S" && <Vision g={g} who={who} />}
-                          <p>
-                            {g.phase === "vote"
-                              ? g.capacity === 9
-                                ? "Which player is a wolf? Your vote is public."
-                                : "Who is the wolf? Your vote is public."
-                              : actions[secret]
-                                ? actions[secret] +
-                                  " · Choose another living player."
-                                : "Sleep to submit your encrypted night order."}
-                          </p>
-                          {options.length > 0 && (
-                            <select
-                              aria-label="Target"
-                              value={target}
-                              onChange={(e) => pick(e.target.value)}
-                            >
-                              <option value="">Choose a player</option>
-                              {options.map((p) => (
-                                <option key={p} value={p}>
-                                  {name(p)}
-                                </option>
-                              ))}
-                            </select>
-                          )}
-                          <button
-                            disabled={busy || (!!options.length && !target)}
-                            onClick={() => submit(target)}
-                          >
-                            {g.phase === "vote"
-                              ? "Cast public vote"
-                              : (actions[secret] ?? "Sleep")}
-                          </button>
+                          {g.capacity === 9 && g.phase === "night" ? (
+                            <PackTurn
+                              key={g.turn + who}
+                              g={g}
+                              who={who}
+                              busy={busy}
+                              submit={submit}
+                            />
+                          ) : (
+                            <>
+                              <p>
+                                {g.phase === "vote"
+                                  ? g.capacity === 9
+                                    ? "Which player is a wolf? Your vote is public."
+                                    : "Who is the wolf? Your vote is public."
+                                  : actions[secret]
+                                    ? actions[secret] +
+                                      " · Choose another living player."
+                                    : "Submit Noop to pass without revealing your role."}
+                              </p>
+                              {options.length > 0 && (
+                                <select
+                                  aria-label="Target"
+                                  value={target}
+                                  onChange={(e) => pick(e.target.value)}
+                                >
+                                  <option value="">Choose a player</option>
+                                  {options.map((p) => (
+                                    <option key={p} value={p}>
+                                      {name(p)}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                              <button
+                                disabled={busy || (!!options.length && !target)}
+                                onClick={() => submit(target)}
+                              >
+                                {g.phase === "vote"
+                                  ? "Cast public vote"
+                                  : (actions[secret] ?? "Noop")}
+                              </button>
+                            </>
+                          )}{" "}
                         </>
                       )}
                     </>
@@ -543,11 +364,16 @@ function Match({
                       <h2 aria-live="polite">
                         {g.phase === "check"
                           ? g.victim
-                            ? name(g.victim) + " was eliminated"
+                            ? g.fallen.map(name).join(", ") + " eliminated"
                             : "Everyone survived"
-                          : phases[g.phase]}
+                          : g.stage === "ballot" &&
+                              ["night", "resolve"].includes(g.phase)
+                            ? "Resolving the vote"
+                            : phases[g.phase]}
                       </h2>
-                      {mode === "wrongVillager" ? (
+                      {farewell ? (
+                        <p>{name(farewell)} · Give your last words in chat.</p>
+                      ) : mode === "wrongVillager" ? (
                         <p>
                           The moderator substitutes another villager on the
                           first night. The game continues until replay checks
@@ -573,11 +399,13 @@ function Match({
                   chat={chat}
                   moderator={g.moderator}
                   who={
-                    discussing
-                      ? humans.find((p) => g.alive.includes(p))
-                      : g.phase === "vote" && secret && !busy
-                        ? who
-                        : undefined
+                    farewell
+                      ? farewell
+                      : discussing
+                        ? humans.find((p) => g.alive.includes(p))
+                        : g.phase === "vote" && secret && !busy
+                          ? who
+                          : undefined
                   }
                 />
               </div>

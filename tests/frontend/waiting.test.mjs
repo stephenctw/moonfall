@@ -230,7 +230,7 @@ test("a Pack reservation binds the size, discussion and avatar", async (t) => {
     host = connect(),
     guest = connect();
   const terms = { capacity: 9, discussion: 30, avatar: "🌲", stake: 0, fee: 0 };
-  assert.equal(await host.send("create", { capacity: 9 }), false);
+  assert.equal(await host.send("create", { capacity: 9, fee: 101 }), false);
   assert.ok(await host.send("create", terms));
   assert.equal(await guest.send("join", { ...terms, discussion: 0 }), false);
   assert.equal(
@@ -256,4 +256,30 @@ test("rematch requires fresh reservations from the invited wallets", async (t) =
   for (const friend of friends.slice(1))
     assert.ok(await friend.send("join", { invited }));
   assert.ok(await friends[0].send("begin", { invited }));
+});
+
+test("nine paid reservations bind the stake, fee and capacity before registration", async (t) => {
+  const connect = setup(t),
+    host = connect(),
+    guest = connect();
+  const terms = {
+    capacity: 9,
+    discussion: 30,
+    stake: 2500,
+    fee: 100,
+    avatar: "🌲",
+  };
+  assert.ok(await host.send("create", terms));
+  for (const altered of [
+    { stake: 2600 },
+    { fee: 99 },
+    { capacity: 6 },
+    { stake: 0, fee: 0 },
+  ])
+    assert.equal(await guest.send("join", { ...terms, ...altered }), false);
+  assert.ok(await guest.send("join", terms));
+  for (let i = 2; i < 9; i++) assert.ok(await connect().send("join", terms));
+  assert.ok(await host.send("begin", terms));
+  assert.equal(host.room().stake, 2500);
+  assert.equal(host.room().players.length, 9);
 });

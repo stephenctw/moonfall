@@ -4,7 +4,19 @@ import json
 from enum import StrEnum, auto
 from pathlib import Path
 
+PACK_SEATS = 9
+PACK_ROUND_SECONDS = 1800
 MAX_REVOTES = 3
+NOOP = "-"  # Single-byte payload for encrypted Noop orders and reports.
+
+
+class Stage(StrEnum):
+    """Every Pack seat participates, even when the active role is gone."""
+
+    HUNT = auto()
+    POTION = auto()
+    SHOT = auto()
+    BALLOT = auto()
 
 
 class Phase(StrEnum):
@@ -49,4 +61,9 @@ def winning_side(alive, roles):
     wolves = sum(roles[p] == "W" for p in alive)
     if not wolves:
         return "village"
+    if "S" in roles.values():
+        survivors = {roles[p] for p in alive}
+        return (
+            "wolf" if "V" not in survivors or not survivors.intersection("SCH") else ""
+        )
     return "wolf" if wolves >= len(alive) - wolves else ""

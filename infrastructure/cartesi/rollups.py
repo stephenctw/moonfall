@@ -10,11 +10,15 @@ from application.backend.registry import Registry
 from infrastructure.tokens.assets import config
 from infrastructure.validation import require
 
+# A long Pack transcript can exceed 64 KiB. Only archived challenges can
+# exceed the normal command limit. Registry authenticates the exact notice.
+MAX_INPUT_BYTES = 256 * 1024
+
 
 def process(registry, request):
     data = request["data"]
     encoded = data["payload"]
-    require(encoded.startswith("0x") and len(encoded) <= 2 + 2 * 65536)
+    require(encoded.startswith("0x") and len(encoded) <= 2 + 2 * MAX_INPUT_BYTES)
     raw = bytes.fromhex(encoded[2:])
     if request["request_type"] == "inspect_state":
         require(len(raw) <= 4096)

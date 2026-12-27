@@ -1,3 +1,6 @@
+import type { Game } from "../../application/frontend/model";
+import { teammate, wolfMessage } from "../../application/frontend/crypto";
+import { canSpeak, canWhisper, lastWords } from "./speech.mjs";
 import { app, chatUrl } from "../deployment/deployment";
 import { useEffect, useRef, useState } from "react";
 import { stringToHex } from "viem";
@@ -6,7 +9,35 @@ import { usePlayerName } from "./players";
 
 type Line = { actor: string; text: string };
 
-export function Chat({ room, who }: { room: string; who: string }) {
+export function Chat({ game, who }: { game: Game; who: string }) {
+  const room = game.id;
+  const latest = useRef(game);
+  latest.current = game;
+  const allowed = canSpeak(game, who);
+  const [mate, setMate] = useState("");
+  const [privateLines, record] = useState<Line[]>([]);
+  const [draft, compose] = useState("");
+  useEffect(() => {
+    let active = true;
+    setMate("");
+    record([]);
+    compose("");
+    if (
+      game.capacity === 9 &&
+      game.phase === "night" &&
+      game.stage === "hunt" &&
+      game.alive.includes(who)
+    )
+      teammate(game, who)
+        .then((p) => {
+          if (active && p && canWhisper(game, who, p)) setMate(p);
+        })
+        .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [game.turn, who]);
+  const whisper = mate && canWhisper(game, who, mate);
   const name = usePlayerName();
   if (!chatUrl) return null;
   const [lines, log] = useState<Line[]>([]),
@@ -34,6 +65,9 @@ export function Chat({ room, who }: { room: string; who: string }) {
     },
     [],
   );
+  useEffect(() => {
+    if (!allowed) stop();
+  }, [allowed]);
   function listen(data: ArrayBuffer) {
     const ctx = context.current;
     if (!ctx) return;
@@ -131,7 +165,20 @@ export function Chat({ room, who }: { room: string; who: string }) {
           warn("Chat signature cancelled.");
         }
       } else if (msg.joined) status("Leave chat");
-      else if (msg.text) log((previous) => [...previous.slice(-49), msg]);
+      else if (msg.box) {
+        const g = latest.current;
+        if (
+          !canWhisper(g, who, msg.actor) ||
+          (await teammate(g, who)) !== msg.actor
+        )
+          return;
+        const line = await wolfMessage(g, who, msg.actor, undefined, msg.box);
+        if (line !== "?" && latest.current.turn === g.turn)
+          record((old) => [
+            ...old.slice(-30),
+            { actor: msg.actor, text: line },
+          ]);
+      } else if (msg.text) log((previous) => [...previous.slice(-49), msg]);
     };
   }
   return (
@@ -157,27 +204,63 @@ export function Chat({ room, who }: { room: string; who: string }) {
                 </p>
               ))}
           </div>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (text.trim()) {
-                socket.current?.send(text);
-                edit("");
-              }
-            }}
-          >
-            <input
-              aria-label="Chat message"
-              placeholder="Message the village"
-              maxLength={400}
-              value={text}
-              onChange={(e) => edit(e.target.value)}
-            />
-            <button disabled={!text.trim()}>Send</button>
-          </form>
-          <button onClick={speak}>
-            {voice ? "Leave voice · Mic on" : "Join voice"}
-          </button>
+          {whisper && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!draft.trim()) return;
+                const box = await wolfMessage(game, who, mate, draft);
+                socket.current?.send("!pack:" + mate + ":" + box);
+                record((old) => [
+                  ...old.slice(-30),
+                  { actor: who, text: draft },
+                ]);
+                compose("");
+              }}
+            >
+              <h3>Private wolf chat · {name(mate)}</h3>
+              {privateLines.map((l, i) => (
+                <p key={i}>
+                  {name(l.actor)} · {l.text}
+                </p>
+              ))}
+              <input
+                aria-label="Wolf message"
+                maxLength={180}
+                value={draft}
+                onChange={(e) => compose(e.target.value)}
+              />
+              <button>Send privately</button>
+            </form>
+          )}
+          {!allowed ? (
+            <p>Village chat · Listen only</p>
+          ) : (
+            <>
+              {lastWords(game).includes(who) && <p>Your last words</p>}
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (text.trim()) {
+                    socket.current?.send(text);
+                    edit("");
+                  }
+                }}
+              >
+                <input
+                  aria-label="Chat message"
+                  placeholder="Message the village"
+                  maxLength={400}
+                  value={text}
+                  onChange={(e) => edit(e.target.value)}
+                />
+                <button disabled={!text.trim()}>Send</button>
+              </form>
+              <button onClick={speak}>
+                {voice ? "Leave voice · Mic on" : "Join voice"}
+              </button>
+            </>
+          )}
         </>
       )}
     </article>

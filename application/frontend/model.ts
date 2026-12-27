@@ -45,7 +45,11 @@ export type Game = {
   discussion: number;
   vote_opens: number;
   fallen: string[];
-  visions: MapText;
+  eliminated_at?: string;
+  hunt_turn: number;
+  stage: "hunt" | "potion" | "shot" | "ballot";
+  orders: Record<string, MapText>;
+  visions: Record<string, MapText>;
   replay?: string;
   tiebreak?: { turn?: number; selected?: string; candidates?: string[] };
   id: string;

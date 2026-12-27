@@ -16,7 +16,7 @@ export function useDiscussion(snapshot?: Snapshot) {
   useEffect(() => {
     if (!moderator) return;
     let text = "";
-    if (phase === "night")
+    if (phase === "night" && (game?.capacity !== 9 || game.stage === "hunt"))
       text = "Night " + round + ". Send your orders in secret.";
     if (phase === "check")
       text = !victim
@@ -67,7 +67,10 @@ export function useDiscussion(snapshot?: Snapshot) {
     messages,
     talking: !!discussion && finished !== discussion.turn,
     send: (line: Line) => {
-      const answer = discussion && reply(line.text, discussion.choices, name);
+      const answer =
+        phase === "vote" &&
+        discussion &&
+        reply(line.text, discussion.choices, name);
       if (
         answer &&
         discussion &&

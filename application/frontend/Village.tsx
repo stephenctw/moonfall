@@ -1,4 +1,3 @@
-import { useRef } from "react";
 import { type Game } from "./model";
 import { usePlayerName } from "../../infrastructure/networking/players";
 
@@ -29,81 +28,6 @@ export function Icon({ id }: { id: keyof typeof icons }) {
   );
 }
 
-export function Guide({ demo = false }: { demo?: boolean }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  return (
-    <>
-      <button className="guide" onClick={() => dialog.current?.showModal()}>
-        <Icon id="book" /> How to play
-      </button>
-      <dialog ref={dialog} aria-labelledby="guide-title">
-        <div className="bar">
-          <h2 id="guide-title">How to play</h2>
-          <button
-            className="quiet"
-            aria-label="Close guide"
-            onClick={() => dialog.current?.close()}
-          >
-            ×
-          </button>
-        </div>
-        {demo ? (
-          <>
-            <h3>Choose a Devnet table</h3>
-            <p>
-              Play alone or share a screen with a friend. The computer fills
-              every remaining seat, including the moderator. Only open your own
-              role. You can also watch a match or catch a dishonest moderator.
-            </p>
-          </>
-        ) : (
-          <>
-            <h3>Gather your table</h3>
-            <p>
-              Reserve or leave for free. Once all seats are ready, the first
-              seat starts registration. Register each seat to enter the
-              moderator draw.
-            </p>
-          </>
-        )}
-        <h3>Night · Keep your role secret</h3>
-        <p>
-          Classic has four villagers and one wolf. Pack adds a second wolf, a
-          Seer, a Witch and a Hunter with three ordinary villagers. Night
-          actions are encrypted. The moderator announces the victim. Fallen
-          players keep their roles secret until the final audit.
-        </p>
-        <h3>Day · Find the wolf</h3>
-        <p>
-          {!demo && "Discuss suspicions in village chat. "} Select a player,
-          then confirm your public vote. Votes are final. Everyone votes again
-          for the tied leaders. Ties above three are drawn down to three
-          candidates. After three revotes or when another revote cannot fit, a
-          replayable draw eliminates one remaining tied leader.
-        </p>
-        <h3>Winning and verification</h3>
-        <p>
-          The village wins by eliminating every wolf. Wolves win by reaching
-          parity. The moderator publishes evidence for replay. Players can
-          challenge the result.
-        </p>
-        {demo ? (
-          <p>
-            Anvil wallets stake mock CTSI. Deadlines run on chain time. Leaving
-            early can forfeit your stake.
-          </p>
-        ) : (
-          <p>
-            The host earns 4% per registered seat in a full room. Missing a
-            required turn can cost your entire deposit. Winnings are provisional
-            until Dave finalizes the result.
-          </p>
-        )}
-      </dialog>
-    </>
-  );
-}
-
 // Seat appearance depends only on public registration order.
 const colors = [
   "#efad79",
@@ -113,6 +37,7 @@ const colors = [
   "#e497ab",
   "#bdcf7e",
 ];
+
 export function Village({
   g,
   who,

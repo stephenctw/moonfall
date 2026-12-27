@@ -17,8 +17,11 @@ from .rules import (
     GRACE,
     MAX_REVOTES,
     MIN_BALLOT_SECONDS,
+    PACK_ROUND_SECONDS,
+    PACK_SEATS,
     ROUND_SECONDS,
     Phase,
+    Stage,
 )
 
 
@@ -31,6 +34,9 @@ class Game:
     capacity: int = 6
     discussion: int = 0
     vote_opens: int = 0
+    stage: Stage = Stage.HUNT
+    hunt_turn: int = 0
+    orders: dict = field(default_factory=dict)
     visions: dict = field(default_factory=dict)
     fallen: list = field(default_factory=list)
     draw_commits: dict = field(default_factory=dict)
@@ -95,8 +101,11 @@ class Game:
         if phase == Phase.CLOSED:
             self.deadline = self.due = 0
             return
-        if phase == Phase.NIGHT:
-            self.round_deadline = now + ROUND_SECONDS
+        if phase == Phase.NIGHT and self.stage == Stage.HUNT:
+            self.hunt_turn = self.turn
+            self.round_deadline = now + (
+                PACK_ROUND_SECONDS if self.capacity == PACK_SEATS else ROUND_SECONDS
+            )
         self.due = (self.vote_opens or now) + ACTION_SECONDS[phase]
         self.deadline = self.due + (0 if phase == Phase.LOBBY else GRACE)
         if (
@@ -156,6 +165,21 @@ class Game:
 
     def eliminate(self, target, now):
         require(target in self.alive, "Invalid victim")
+        if self.capacity == PACK_SEATS and self.phase == Phase.VOTE:
+            # Every ballot has the same response window, including non-Hunters.
+            self.victim = target
+            self.round_deadline = max(
+                self.round_deadline,
+                now
+                + ACTION_SECONDS[Phase.NIGHT]
+                + ACTION_SECONDS[Phase.RESOLVE]
+                + 2 * GRACE,
+            )
+            self.fallen = []
+            self.stage = Stage.BALLOT
+            self.moves = {}
+            self.transition(Phase.NIGHT, now)
+            return
         self.alive.remove(target)
         self.eliminated_at = self.phase
         self.victim = target
@@ -260,28 +284,7 @@ class Game:
                 if self.capacity == 6:
                     self.eliminate(value, now)
                 else:
-                    require(
-                        isinstance(value, dict) and set(value) == {"fallen", "visions"}
-                    )
-                    fallen, visions = value["fallen"], value["visions"]
-                    require(
-                        isinstance(fallen, list)
-                        and len(fallen) <= 2
-                        and all(isinstance(p, str) and p in self.alive for p in fallen)
-                        and len(set(fallen)) == len(fallen)
-                    )
-                    require(
-                        isinstance(visions, dict)
-                        and sorted(visions) == sorted(self.alive)
-                    )
-                    for box in visions.values():
-                        binary(box, 29)
-                    self.visions = visions
-                    self.fallen = fallen
-                    self.victim = fallen[0] if fallen else ""
-                    self.eliminated_at = Phase.RESOLVE
-                    self.alive = [p for p in self.alive if p not in fallen]
-                    self.transition(Phase.CHECK, now)
+                    self.resolve_pack(value, now)
             case Phase.VOTE, "vote":
                 require(now >= self.vote_opens, "Discussion is still open")
                 require(
@@ -320,7 +323,38 @@ class Game:
                     self.transition(Phase.VOTE, now)
                 else:
                     self.moves = {}
+                    self.stage = Stage.HUNT
                     self.round += 1
                     self.transition(Phase.NIGHT, now)
             case _:
                 raise ValueError("Action unavailable in this phase")
+
+    def resolve_pack(self, value, now):
+        """Validate public envelopes here. Replay alone can verify the contents."""
+        tag = f"{self.stage}:{self.round}"
+        self.orders[tag] = self.moves
+        next_stage = {Stage.HUNT: Stage.POTION, Stage.POTION: Stage.SHOT}.get(
+            self.stage
+        )
+        if next_stage:
+            require(isinstance(value, dict) and sorted(value) == sorted(self.alive))
+            for box in value.values():
+                binary(box, 29)
+            self.visions[tag] = value
+            self.stage = next_stage
+            self.moves = {}
+            self.transition(Phase.NIGHT, now)
+            return
+        ballot = self.stage == Stage.BALLOT
+        require(
+            isinstance(value, list)
+            and len(value) <= (2 if ballot else 3)
+            and value == [p for p in self.alive if p in value]
+            and (not ballot or self.victim in value)
+        )
+        self.fallen = value
+        if not ballot:
+            self.victim = value[0] if value else ""
+        self.eliminated_at = Phase.VOTE if ballot else Phase.RESOLVE
+        self.alive = [p for p in self.alive if p not in value]
+        self.transition(Phase.CHECK, now)

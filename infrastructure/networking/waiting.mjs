@@ -1,3 +1,4 @@
+import { validTerms } from "../../application/economy.ts";
 // A reservation never authorizes a game input, a session or a debit.
 import { validInvite, cleanName, available, avatars } from "./names.ts";
 import { randomUUID } from "node:crypto";
@@ -125,17 +126,7 @@ export function waitingRelay(app, registered, save = () => {}) {
           !avatars.includes(avatar) ||
           ![6, 9].includes(capacity) ||
           ![0, 15, 30, 60].includes(discussion) ||
-          (capacity === 9 && stake !== 0) ||
-          !Number.isSafeInteger(stake) ||
-          !Number.isSafeInteger(fee) ||
-          !(
-            (stake === 0 && fee === 0) ||
-            (stake >= 2500 &&
-              stake <= 20000 &&
-              stake % 100 === 0 &&
-              fee > 0 &&
-              fee * 25 <= stake)
-          )
+          !validTerms(capacity, stake, fee)
         )
           throw Error();
         const reserving = action === "create" || action === "join";

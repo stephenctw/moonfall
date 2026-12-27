@@ -8,7 +8,7 @@ from copy import deepcopy
 from unittest.mock import patch
 
 from application.backend.registry import Registry
-from infrastructure.cartesi.rollups import main, process
+from infrastructure.cartesi.rollups import MAX_INPUT_BYTES, main, process
 from tests.backend import transcript
 
 
@@ -35,6 +35,25 @@ class RollupsTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()) as output:
             transcript.main("devnet", *cls.accounts)
         cls.commands = json.loads(output.getvalue())
+
+    def test_large_inputs_only_route_to_archived_challenges(self):
+        state = Registry()
+        actor, create = self.commands[0]
+        with self.assertRaises(ValueError):
+            process(state, request(actor, create | {"padding": "x" * 4096}, 0))
+        self.assertFalse(state.games)
+        cmd = {"game": "devnet", "action": "challenge", "replay": "x" * 70000}
+        with patch.object(state, "advance") as advance:
+            with self.assertRaises(ValueError):
+                process(state, request(actor, cmd, 1))
+            state.settled["devnet"] = {}
+            with self.assertRaises(ValueError):
+                process(
+                    state, request(actor, cmd | {"replay": "x" * MAX_INPUT_BYTES}, 2)
+                )
+            advance.assert_not_called()
+            process(state, request(actor, cmd, 3))
+            advance.assert_called_once_with(actor, cmd, 13, 3, 103)
 
     def test_opt_in_through_replay_and_wallet_challenge(self):
         registry = Registry()

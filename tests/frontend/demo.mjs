@@ -19,6 +19,9 @@ async function play(context, url, mode, count) {
   const report = button("Challenge result");
   try {
     await page.goto(url);
+    const credit = page.getByRole("link", { name: "Powered by Cartesi" });
+    await credit.waitFor();
+    assert.equal(await credit.getAttribute("href"), "https://cartesi.io/");
     const initial = await page.evaluate(() => JSON.stringify(localStorage));
     const feed = page.getByRole("log", { name: "Village discussion" });
     const panel = page.locator(".inspector pre");
@@ -46,7 +49,7 @@ async function play(context, url, mode, count) {
         (await alert.innerText()).split("Details:").at(-1).slice(0, 180),
       );
     if (count === "timeout") {
-      await button(/^(Sleep|Hunt)$/).waitFor({ timeout: 200000 });
+      await button(/^(Noop|Hunt)$/).waitFor({ timeout: 200000 });
       await report.waitFor({ timeout: 300000 });
       assert.match(
         await page.locator("#turn-controls").innerText(),
@@ -152,13 +155,13 @@ async function play(context, url, mode, count) {
       let actions = 0;
       const open = button("Show my role");
       const submit = button(
-        /^(Sleep|Hunt|Inspect|Protect|Aim|Cast public vote)$/,
-      );
+        /^(Noop|Hunt|Inspect|Shoot|Poison|Pass|Cast public vote)$/,
+      ).first();
       const role = page.locator("#turn-controls strong");
       for (;;) {
         await open.or(submit).or(report).waitFor({ timeout: 480000 });
         if (await report.isVisible()) break;
-        assert.ok(++actions <= 24);
+        assert.ok(++actions <= 48);
         if (count === 2) {
           assert.equal(await role.count(), 0);
           assert.equal(await submit.count(), 0);

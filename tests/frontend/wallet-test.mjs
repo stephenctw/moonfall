@@ -227,10 +227,10 @@ try {
       .click();
     await page.getByText("Manual signing · MetaMask").waitFor();
     assert.equal(await page.evaluate(() => window.requests), 16);
-    await page.getByRole("button", { name: /Sleep|Hunt/ }).waitFor();
+    await page.getByRole("button", { name: /Noop|Hunt/ }).waitFor();
     if (await page.getByLabel("Target").count())
       await page.getByLabel("Target").selectOption({ index: 1 });
-    await page.getByRole("button", { name: /Sleep|Hunt/ }).click();
+    await page.getByRole("button", { name: /Noop|Hunt/ }).click();
     await page.waitForFunction(() => window.requests === 17);
     await page.waitForFunction(() => !document.querySelector("aside"));
     await page.getByRole("button", { name: /All rooms/ }).click();

@@ -24,11 +24,14 @@ assert.equal(await rpc.getChainId(), 31337);
 assert.match(await rpc.request({ method: "web3_clientVersion" }), /anvil/i);
 assert.ok(await rpc.getCode({ address }));
 assert.ok(
-  [undefined, "--honest", "--timeout", "--withheld"].includes(process.argv[3]),
+  [undefined, "--honest", "--timeout", "--withheld", "--pack"].includes(
+    process.argv[3],
+  ),
   "Unknown scenario",
 );
+const pack = process.argv[3] === "--pack";
 const accounts = (await wallet.getAddresses())
-  .slice(0, 6)
+  .slice(0, pack ? 9 : 6)
   .map((a) => a.toLowerCase());
 const room = process.env.MOONFALL_TEST_ROOM || "dusk-" + Date.now();
 const honest = process.argv[3] === "--honest";
@@ -151,8 +154,20 @@ for (let i = 0; i < 100; i++) {
     assert.equal(game.challenges[0], commands.at(-1)[0]);
     assert.equal(
       Object.values(game.result.payouts).reduce((a, b) => a + b, 0),
-      15000,
+      pack ? 22500 : 15000,
     );
+    if (pack) {
+      assert.equal(game.result.status, "verified");
+      assert.equal(game.result.winner, "wolf");
+      assert.equal(game.result.payouts.deployer, 900);
+      assert.equal(game.result.payouts[game.moderator], 2800);
+      for (const [player, role] of Object.entries(game.result.roles))
+        assert.equal(game.result.payouts[player], role === "W" ? 9400 : 0);
+      console.log(
+        "Paid Pack · nine deposits, three casualties, replay challenge and payouts passed",
+      );
+      process.exit(0);
+    }
     if (withheld) {
       assert.equal(game.result.missing, "audit");
       assert.equal(game.result.status, "incomplete");

@@ -1,8 +1,11 @@
+import { resolvePack } from "./pack";
+import { lastWords } from "../../infrastructure/networking/speech.mjs";
+import { PackTurn } from "./PackTurn";
 import { app, unit } from "../../infrastructure/deployment/deployment";
 import { usePlayerName } from "../../infrastructure/networking/players";
 import { Enrollment } from "../../infrastructure/sessions/Enrollment";
 import { RoleSetup } from "./RoleSetup";
-import { validRole, resolvePack, seats, move, reveal } from "./crypto";
+import { NOOP, validRole, seats, move, reveal } from "./crypto";
 import { actions } from "./Scene";
 import type { Game } from "./model";
 
@@ -193,9 +196,19 @@ export function Controls({
     );
   }
   if (g.phase === "night" && alive && !g.moves[who]) {
+    if (g.capacity === 9)
+      return (
+        <PackTurn
+          key={g.turn + who}
+          g={g}
+          who={who}
+          busy={busy}
+          submit={(value) => void play("move", move(g, who, value))}
+        />
+      );
     if (secret === "V")
       return (
-        <button onClick={() => play("move", move(g, who, "-"))}>Sleep</button>
+        <button onClick={() => play("move", move(g, who, NOOP))}>Noop</button>
       );
     if (validRole(g, secret))
       return order(actions[secret], (p) =>
@@ -205,7 +218,7 @@ export function Controls({
   if (g.phase === "resolve" && mod && g.capacity === 9)
     return (
       <button onClick={() => play("kill", resolvePack(g))}>
-        Resolve orders and send reports
+        Resolve private orders
       </button>
     );
   if (g.phase === "resolve" && mod)
@@ -219,6 +232,17 @@ export function Controls({
     return <p>Discuss suspects · Voting opens in {g.vote_opens - now}s</p>;
   if (g.phase === "vote" && g.pending.includes(who))
     return order("Cast public vote", (p) => play("vote", p));
+  if (
+    g.phase === "check" &&
+    lastWords(g).length &&
+    g.history.at(-1)!.time + 15 > now
+  )
+    return (
+      <p>
+        Last words · {lastWords(g).map(name).join(", ")} ·{" "}
+        {g.history.at(-1)!.time + 15 - now}s
+      </p>
+    );
   if (g.phase === "check" && mod)
     return (
       <RoleSetup

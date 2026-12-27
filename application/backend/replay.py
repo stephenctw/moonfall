@@ -6,8 +6,8 @@ from infrastructure.validation import require
 
 from .crypto import decrypt, drawn_wolf, private
 from .game import Game, Phase
-from .pack import assignment, check_dawn
-from .rules import winning_side
+from .pack import PackAudit, assignment, card
+from .rules import NOOP, PACK_SEATS, winning_side
 
 
 def replay_start(game):
@@ -37,7 +37,33 @@ def ordered_events(replay, events):
         yield event
 
 
-def verify(game, secret):
+class ClassicAudit:
+    """Classic has one legal hunt per night and no private reports."""
+
+    def __init__(self, roles, key):
+        self.roles = roles
+        self.key = key
+        self.target = None
+
+    def order(self, game, actor, box):
+        context = f"{game.id}:move:{game.round}:{actor}"
+        raw = decrypt(self.key, game.keys[actor], context, box)
+        if self.roles[actor] != "W":
+            return raw == NOOP
+        target = game.seats[int(raw)] if len(raw) == 1 and raw in "01234" else None
+        if target not in game.alive or target == actor:
+            return False
+        self.target = target
+        return True
+
+    def resolve(self, game, value):
+        target, self.target = self.target, None
+        if target and target != value:
+            return {"reason": "Wrong victim", "expected": target, "actual": value}
+        return None
+
+
+def open_deal(game, secret):
     mod = game.moderator
     key = private(secret, game.keys[mod])
     roles = {
@@ -45,57 +71,44 @@ def verify(game, secret):
         for p, box in game.roles.items()
     }
     violations = []
-    expected = None
-    invalid_hunt = False
-    orders = {}
-    if game.capacity == 9:
-        if roles != assignment(game, secret):
+    if game.capacity == PACK_SEATS:
+        expected = assignment(game, secret)
+        if roles != {p: card(game, expected, p) for p in game.seats}:
             violations.append(
                 {"actor": mod, "reason": "Wrong role assignment", "turn": 3}
             )
-    elif sorted(roles.values()) != ["V"] * 4 + ["W"]:
+        return PackAudit(expected, key), violations
+    if sorted(roles.values()) != ["V"] * 4 + ["W"]:
         violations.append(
             {"actor": mod, "reason": "Invalid role distribution", "turn": 1}
         )
     elif roles[drawn_wolf(game, secret)] != "W":
         violations.append({"actor": mod, "reason": "Wrong role assignment", "turn": 2})
+    return ClassicAudit(roles, key), violations
+
+
+def gameplay(state):
+    """Omit settlement metadata and fields changed by closing the table."""
+    ignored = {"history", "result", "challenges", "phase", "deadline", "due", "turn"}
+    return {k: v for k, v in asdict(state).items() if k not in ignored}
+
+
+def verify(game, secret):
+    rules, violations = open_deal(game, secret)
+    roles = rules.roles
+    mod = game.moderator
+    invalid_hunt = False
     replay = replay_start(game)
     for event in ordered_events(replay, game.history):
         actor, action, value = event["actor"], event["action"], event["value"]
         if action == "timeout":
             replay.expire(event["time"])
             continue
-        if action == "move":
-            target = decrypt(
-                key, replay.keys[actor], f"{game.id}:move:{replay.round}:{actor}", value
+        if action == "move" and not rules.order(replay, actor, value):
+            invalid_hunt |= roles[actor] == "W" or game.capacity == PACK_SEATS
+            violations.append(
+                {"actor": actor, "reason": "Invalid night order", "turn": replay.turn}
             )
-            if game.capacity == 9 and roles[actor] != "V":
-                chosen = (
-                    replay.seats[int(target)] if target in list("01234567") else None
-                )
-                valid_order = chosen in replay.alive and chosen != actor
-                if valid_order:
-                    orders[actor] = chosen
-                else:
-                    invalid_hunt = True
-            elif roles[actor] == "W":
-                target = replay.seats[int(target)] if target in list("01234") else None
-                if target in replay.alive and target != actor:
-                    expected = target
-                    valid_order = True
-                else:
-                    valid_order = False
-                    invalid_hunt = True
-            else:
-                valid_order = target == "-"
-            if not valid_order:
-                violations.append(
-                    {
-                        "actor": actor,
-                        "reason": "Invalid night order",
-                        "turn": replay.turn,
-                    }
-                )
         if action == "check":
             ended = bool(winning_side(replay.alive, roles))
             if ended != (value == "finish"):
@@ -109,47 +122,15 @@ def verify(game, secret):
                     }
                 )
         if action == "kill":
-            if game.capacity == 9:
-                problem = check_dawn(replay, roles, orders, value, key)
-                if problem and not invalid_hunt:
-                    violations.append(
-                        {"actor": mod, "reason": problem, "turn": replay.turn}
-                    )
-                orders = {}
-            if expected and expected != value:
-                violations.append(
-                    {
-                        "actor": mod,
-                        "reason": "Wrong victim",
-                        "turn": replay.turn,
-                        "expected": expected,
-                        "actual": value,
-                    }
-                )
-            expected = None
+            problem = rules.resolve(replay, value)
+            if problem:
+                violations.append({"actor": mod, "turn": replay.turn, **problem})
         replay.play(actor, action, value, event["time"])
         require(
             event.get("eliminated")
             == (replay.victim if replay.phase == Phase.CHECK else None),
             "Elimination differs from replay",
         )
-
-    # Challenges arrive after closing. Compare only the state produced by gameplay.
-    def gameplay(state):
-        return {
-            k: v
-            for k, v in asdict(state).items()
-            if k
-            not in (
-                "history",
-                "result",
-                "challenges",
-                "phase",
-                "deadline",
-                "due",
-                "turn",
-            )
-        }
 
     require(
         replay.phase == Phase.AUDIT and gameplay(replay) == gameplay(game),
@@ -158,7 +139,15 @@ def verify(game, secret):
     winner = winning_side(replay.alive, roles)
     if not violations and not replay.interruption:
         require(winner, "No verified winner")
-    report = dict(replay.interruption)
+    return verdict(
+        game, rules.roles, replay.interruption, winner, violations, invalid_hunt
+    )
+
+
+def verdict(game, roles, interruption, winner, violations, invalid_hunt):
+    """Apply responsibility only to actions that did not depend on a corrupt deal or report."""
+    mod = game.moderator
+    report = dict(interruption)
     if violations:
         # A corrupt deal makes player orders and missing confirmations unreliable.
         if any(
@@ -166,8 +155,14 @@ def verify(game, secret):
             for v in violations
         ):
             violations = violations[:1]
+        if game.capacity == PACK_SEATS:
+            # Keep independent earlier faults, but no orders based on a false report.
+            for i, fault in enumerate(violations):
+                if fault["actor"] == mod:
+                    violations = violations[: i + 1]
+                    break
         offenders = {v["actor"] for v in violations}
-        # A villager's malformed sleep cannot change the victim or the ballot.
+        # A villager's malformed Noop cannot change the victim or the ballot.
         # A bad hunt invalidates subsequent duties, but not simultaneous orders.
         if mod not in offenders and (
             not invalid_hunt or report.get("missing") == Phase.NIGHT

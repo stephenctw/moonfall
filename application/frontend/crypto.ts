@@ -1,4 +1,5 @@
 import { type Game } from "./model";
+export const NOOP = "-"; // One byte, like a target seat or Seer report.
 const app = import.meta.env.VITE_APP;
 const api = crypto.subtle,
   encoder = new TextEncoder();
@@ -61,14 +62,16 @@ export function reveal(g: Game, who: string) {
     ).buffer,
   );
 }
-async function exchange(
+export async function exchange(
   g: Game,
   who: string,
   p: string,
   kind: string,
   plain?: string,
+  sealed?: string,
+  peerOverride?: string,
 ) {
-  const peer = who === g.moderator ? p : g.moderator;
+  const peer = peerOverride ?? (who === g.moderator ? p : g.moderator);
   const key = await api.importKey("jwk", mine(g, who), algorithm, false, [
     "deriveBits",
   ]);
@@ -101,13 +104,7 @@ async function exchange(
       )
     );
   }
-  const box = unpack(
-    kind === "role"
-      ? g.roles[p]
-      : kind.startsWith("vision:")
-        ? g.visions[p]
-        : g.moves[p],
-  );
+  const box = unpack(sealed ?? (kind === "role" ? g.roles[p] : g.moves[p]));
   try {
     return new TextDecoder().decode(
       await api.decrypt(
@@ -137,9 +134,20 @@ export async function deal(g: Game) {
         BigInt("0x" + (await hash(...fields, i))) % BigInt(players.length),
       );
       const [p] = players.splice(index, 1);
-      boxes[p] = await exchange(g, g.moderator, p, "role", r);
+      boxes[p] = r;
     }
-    return boxes;
+    const wolves = seats(g).filter((p) => boxes[p] === "W");
+    return Object.fromEntries(
+      await Promise.all(
+        seats(g).map(async (p) => {
+          const card =
+            boxes[p] === "W"
+              ? String(seats(g).indexOf(wolves.find((w) => w !== p)!))
+              : boxes[p];
+          return [p, await exchange(g, g.moderator, p, "role", card)];
+        }),
+      ),
+    );
   }
   const draw = await hash(
     "moonfall-draw-v1",
@@ -157,17 +165,54 @@ export async function deal(g: Game) {
     ),
   );
 }
-export const role = (g: Game, p: string) => exchange(g, p, p, "role");
+export async function readRole(g: Game, who: string, p: string) {
+  const card = await exchange(g, who, p, "role");
+  return g.capacity === 9 && /^[0-7]$/.test(card) ? "W" : card;
+}
+export const role = (g: Game, p: string) => readRole(g, p, p);
+export async function teammate(g: Game, p: string) {
+  const card = await exchange(g, p, p, "role");
+  return /^[0-7]$/.test(card) ? seats(g)[Number(card)] : undefined;
+}
+export function wolfMessage(
+  g: Game,
+  who: string,
+  peer: string,
+  plain?: string,
+  box?: string,
+) {
+  return exchange(
+    g,
+    who,
+    plain === undefined ? peer : who,
+    "chat:" + g.round,
+    plain,
+    box,
+    peer,
+  );
+}
 export const move = (g: Game, p: string, value: string) =>
-  exchange(g, p, p, "move:" + g.round, value);
+  exchange(
+    g,
+    p,
+    p,
+    g.capacity === 9 ? "move:" + g.stage + ":" + g.round : "move:" + g.round,
+    value,
+  );
 // Only the moderator can open the surviving seats' boxes. Send one decision,
 // never a role, player key or faction count.
 export async function victoryCheck(g: Game) {
   const roles = await Promise.all(
-    g.alive.map((p) => exchange(g, g.moderator, p, "role")),
+    g.alive.map((p) => readRole(g, g.moderator, p)),
   );
   if (roles.some((r) => !validRole(g, r))) return "finish";
   const wolves = roles.filter((r) => r === "W").length;
+  if (g.capacity === 9)
+    return !wolves ||
+      !roles.includes("V") ||
+      !roles.some((r) => "SCH".includes(r))
+      ? "finish"
+      : "continue";
   return wolves === 0 || wolves >= roles.length - wolves
     ? "finish"
     : "continue";
@@ -261,42 +306,4 @@ export async function restore(
 
 export function validRole(g: Game, r: string) {
   return r.length === 1 && (g.capacity === 9 ? "WVSCH" : "WV").includes(r);
-}
-export async function resolvePack(g: Game) {
-  const live = g.alive,
-    players = seats(g),
-    offset = (g.round - 1) % live.length;
-  const roles: Record<string, string> = {},
-    targets: Record<string, string> = {},
-    visions: Record<string, string> = {};
-  for (const p of live) {
-    roles[p] = await exchange(g, g.moderator, p, "role");
-    const order = await exchange(g, g.moderator, p, "move:" + g.round);
-    const target = players[Number(order)];
-    if (target !== p && live.includes(target)) targets[p] = target;
-  }
-  const wolf = [...live.slice(offset), ...live.slice(0, offset)].find(
-    (p) => roles[p] === "W" && targets[p],
-  );
-  const prey = wolf && targets[wolf];
-  const fallen: string[] = [];
-  if (prey && !live.some((p) => roles[p] === "C" && targets[p] === prey)) {
-    fallen.push(prey);
-    if (roles[prey] === "H" && targets[prey]) fallen.push(targets[prey]);
-  }
-  for (const p of live) {
-    const answer =
-      roles[p] === "S" && targets[p]
-        ? roles[targets[p]] === "W"
-          ? "W"
-          : "V"
-        : "-";
-    visions[p] = await exchange(g, g.moderator, p, "vision:" + g.round, answer);
-  }
-  return { fallen, visions };
-}
-export async function vision(g: Game, p: string) {
-  const order = await exchange(g, p, p, "move:" + g.round);
-  const answer = await exchange(g, p, p, "vision:" + g.round);
-  return { target: seats(g)[Number(order)], answer };
 }

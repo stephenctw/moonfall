@@ -18,7 +18,7 @@ const seatActions: Record<string, string> = {
   deal: "Dealt roles",
   confirm: "Confirmed role",
   move: "Order sent",
-  kill: "Announced victim",
+  kill: "Resolved orders",
   vote: "Voted",
   check: "Checked victory",
   timeout: "Timeout",
@@ -28,7 +28,9 @@ function casualties(e: Event): string[] {
   if (e.action !== "kill") return [];
   return typeof e.value === "string"
     ? [e.value]
-    : (e.value as { fallen: string[] }).fallen;
+    : Array.isArray(e.value)
+      ? e.value
+      : ((e.value as { fallen?: string[] }).fallen ?? []);
 }
 function summary(e: Event, name: (address: string) => string) {
   const actor =
@@ -44,7 +46,9 @@ function summary(e: Event, name: (address: string) => string) {
     vote: "voted for " + name(String(e.value)),
     kill:
       e.action === "kill" && typeof e.value !== "string"
-        ? "Night casualties · " + (casualties(e).map(name).join(", ") || "None")
+        ? !Array.isArray(e.value) && !("fallen" in (e.value as object))
+          ? "Delivered private reports"
+          : "Casualties · " + (casualties(e).map(name).join(", ") || "None")
         : "Moderator announced " + name(String(e.value)) + " as the victim",
   };
   return actor + " · " + (detail[e.action] ?? e.action);
@@ -203,7 +207,10 @@ export function Replay(props: Props) {
                     ? "False announcement"
                     : fallen
                       ? "Fallen"
-                      : (last && seatActions[last.action]) || "Waiting"}
+                      : last?.action === "kill" &&
+                          typeof last.value === "string"
+                        ? "Announced victim"
+                        : (last && seatActions[last.action]) || "Waiting"}
               </div>
             );
           })}
