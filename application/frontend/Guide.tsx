@@ -11,8 +11,9 @@ function PackRules() {
         facing one villager and one special role must keep playing.
       </p>
       <p>
-        The moderator deals roles and resolves orders. They never attack or
-        vote. Gas still applies. Opening this guide does not pause a deadline.
+        The moderator’s browser handles private reports and resolves orders. The
+        moderator can only listen and read village chat. Gas still applies.
+        Opening this guide does not pause a deadline.
       </p>
       <h3>Who knows what?</h3>
       <table>
@@ -100,9 +101,10 @@ function PackRules() {
       </p>
       <h3>Optional stakes · Human rooms</h3>
       <p>
-        Bot Pack games are free. In paid rooms, nine equal stakes fund a 4% host
-        fee, the moderator’s stake plus 12%, and a pot shared by every winning
-        teammate, including those who fell. Losing players receive zero.
+        Bot Pack requires a Portal deposit of mock CTSI. In paid rooms, nine
+        equal stakes fund a 4% host fee, the moderator’s stake plus 12%, and a
+        pot shared by every winning teammate, including those who fell. Losing
+        players receive zero.
       </p>
       <p>
         At 2,500 CTSI per seat, the host gets 900 and the moderator gets 2,800.
@@ -173,9 +175,14 @@ export function Guide({
               <>
                 <h3>Gather your table</h3>
                 <p>
-                  Reserve or leave for free. Once all seats are ready, the first
-                  seat starts registration. Register each seat to enter the
-                  moderator draw.
+                  Reserve or leave for free. Open Deposit / withdraw to approve
+                  the Portal and deposit from L1. Wait for L2 credit before
+                  registering. Once all seats are ready, the first seat starts
+                  registration. Register each seat to enter the moderator draw.
+                  If selected, keep this room open. Your browser deals roles,
+                  announces results, checks victory and submits the audit.
+                  Approve any wallet prompts. You can read and listen to village
+                  chat only.
                 </p>
               </>
             )}
@@ -205,8 +212,9 @@ export function Guide({
             </p>
             {demo ? (
               <p>
-                Bot Classic uses mock CTSI. Bot Pack has no stake. Deadlines run
-                on chain time. Leaving early can forfeit your stake.
+                Both bot modes lock 2,500 mCTSI per seat. Approve and deposit
+                from Anvil through the Portal first. Deadlines run on chain
+                time. Leaving early can forfeit your stake.
               </p>
             ) : (
               <p>

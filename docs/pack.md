@@ -2,11 +2,11 @@
 
 Open **How to play → Pack rules** in the lobby or **Pack rules** at a nine-seat table. The clock keeps running while the guide is open.
 
-Pack has **eight players and one moderator**. Everyone contributes to the moderator draw. In solo and pass-and-play games the computer takes the moderator seat. Choose free play or a deposit in a human room. Bot Pack games never require a stake. Wallet transactions may still cost gas.
+Pack has **eight players and one moderator**. Everyone contributes to the moderator draw. In solo and pass-and-play games the computer takes the moderator seat. Choose free play or a deposit in a human room. Bot Pack uses 2,500 mCTSI per seat. Before starting, approve and deposit from the shared Anvil wallets through the ERC-20 Portal. Reuse their available L2 balances in later matches. Wallet transactions may still cost gas.
 
 ## Playing for CTSI
 
-Set **Table size → Pack** and choose **Seat deposit**. The default is free. Reserving and leaving a waiting room costs nothing. When all nine seats are ready the host starts registration. All participants, including the future moderator, commit the same deposit. Unfilled registration refunds deposits. Network fees are separate.
+Set **Table size → Pack** and choose **Seat deposit**. The default has no stake. Before registration, fund your wallet through **Deposit / withdraw** in the L2 bar. A positive balance is required even if the room locks nothing. Reserving and leaving a waiting room costs nothing. When all nine seats are ready the host starts registration. All participants, including the future moderator, commit the same deposit. Unfilled registration refunds deposits. Network fees are separate.
 
 | Result with nine stakes of 2,500 CTSI                | Return before gas | Net before gas |
 | ---------------------------------------------------- | ----------------: | -------------: |
@@ -24,7 +24,7 @@ The lobby budgets 4.8 million gas per Pack seat. At the example settings of 1 gw
 
 - **Village** wins when both wolves are eliminated.
 - **Wolves** win by eliminating either all three ordinary villagers or all three special roles (屠邊).
-- **Moderator** deals cards, relays private information and resolves orders. The moderator never hunts or votes.
+- **Moderator** is a registered wallet in human rooms. Its browser automatically deals cards, relays private information, resolves orders, checks victory and submits the final audit. Keep the room open and approve wallet prompts when signing manually. The moderator can read and listen to the village, but cannot send messages, speak, hunt or vote.
 
 Check victory after resolving all casualties, including any Hunter shot. If both wolves are gone, the village wins even if the final shot also removes the last member of a village group.
 
