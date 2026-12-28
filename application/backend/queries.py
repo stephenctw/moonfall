@@ -50,6 +50,16 @@ def lobby(state, query):
     records = assets.withdrawals.get(who, []) if assets else []
     end = max(0, len(records) - history * PAGE_SIZE)
     balances = {who: state.balances.get(who, state.initial)} if who else {}
+    # A devnet table shares a single bounded balance read across its wallets.
+    wallets = query.get("wallets", [])
+    require(
+        isinstance(wallets, list)
+        and len(wallets) <= 9
+        and all(
+            isinstance(p, str) and re.fullmatch("0x[0-9a-f]{40}", p) for p in wallets
+        )
+    )
+    balances.update({p: state.balances.get(p, state.initial) for p in wallets})
     if not assets:
         balances["deployer"] = state.balances.get("deployer", 0)
     return {
@@ -59,7 +69,9 @@ def lobby(state, query):
         "profit": str(assets.profit)
         if assets and who == assets.settings["operator"]
         else "0",
-        "dust": {who: str(assets.dust.get(who, 0))} if assets else {},
+        "dust": {p: str(assets.dust.get(p, 0)) for p in [who, *wallets]}
+        if assets
+        else {},
         "withdrawals": {who: records[max(0, end - PAGE_SIZE) : end][::-1]},
         "nonce": len(records),
         "locked": sum(g.locked(who) for g in mine() if not g.result),

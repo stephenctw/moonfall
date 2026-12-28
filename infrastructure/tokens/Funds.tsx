@@ -1,5 +1,5 @@
 import { record, mined } from "../wallet/transactions";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   encodeFunctionData,
   parseAbi,
@@ -27,6 +27,9 @@ import { finality } from "../cartesi/network";
 
 const abi = parseAbi([
   "function approve(address,uint256) returns(bool)",
+  "function balanceOf(address) view returns(uint256)",
+  "function allowance(address,address) view returns(uint256)",
+  "function faucet()",
   "function transfer(address,uint256) returns(bool)",
   "function decimals() view returns(uint8)",
   "function symbol() view returns(string)",
@@ -54,7 +57,9 @@ async function submit(account: Address, to: Address, data: Hex) {
     who: account,
     label:
       to === token
-        ? "Approval"
+        ? data === encodeFunctionData({ abi, functionName: "faucet" })
+          ? "Test faucet"
+          : "Approval"
         : to === portal
           ? "Deposit"
           : to === inputBox
@@ -163,6 +168,31 @@ async function claim(owner: Address, record: Withdrawal) {
   return "Claimed";
 }
 
+export function credit(lobby: Lobby, who: string) {
+  return (
+    BigInt(lobby.balances[who] ?? 0) * 10n ** 18n +
+    BigInt(lobby.dust[who] ?? "0")
+  );
+}
+
+async function l1Funds(owner: Address) {
+  const [balance, allowance] = await Promise.all([
+    rpc.readContract({
+      address: token,
+      abi,
+      functionName: "balanceOf",
+      args: [owner],
+    }),
+    rpc.readContract({
+      address: token,
+      abi,
+      functionName: "allowance",
+      args: [owner, portal],
+    }),
+  ]);
+  return { balance, allowance };
+}
+
 export function Funds({
   lobby,
   who,
@@ -182,29 +212,63 @@ export function Funds({
     [message, show] = useState("");
   const owner = who as Address;
   const withdrawals = lobby.withdrawals[who] || [];
-  const available =
-    BigInt(lobby.balances[who] || 0) * 10n ** 18n +
-    BigInt(lobby.dust[who] || "0");
+  const available = credit(lobby, who);
+  const [l1, update] = useState<Awaited<ReturnType<typeof l1Funds>>>();
+  const [open, toggle] = useState(false);
+  const [version, refresh] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    const load = () =>
+      l1Funds(owner)
+        .then((v) => {
+          if (active) update(v);
+        })
+        .catch(() => {
+          if (active) update(undefined);
+        });
+    void load();
+    const timer = setInterval(load, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [open, owner, version]);
+  const requested = /^\d{1,16}(\.\d{1,18})?$/.test(amount)
+    ? parseEther(amount)
+    : 0n;
+  const approved = requested > 0n && l1?.allowance === requested;
   const locked = lobby.locked;
   const deployer = lobby.assets?.operator === who;
   const profit = BigInt(lobby.profit || "0");
   const transfer = (deposit: boolean, revenue = false) =>
     run(async () => {
       show("");
-      if (!/^\d{1,16}(\.\d{1,18})?$/.test(amount) || parseEther(amount) <= 0n)
-        throw Error("Enter a positive CTSI amount");
-      const value = parseEther(amount);
+      if (requested <= 0n) throw Error("Enter a positive CTSI amount");
+      const value = requested;
       await check();
       if (deposit) {
-        await submit(
-          owner,
-          token,
-          encodeFunctionData({
-            abi,
-            functionName: "approve",
-            args: [portal, value],
-          }),
-        );
+        const latest = await l1Funds(owner);
+        update(latest);
+        if (latest.balance < value) throw Error("Insufficient L1 CTSI.");
+        if (!approved) {
+          if (latest.allowance !== value) {
+            await submit(
+              owner,
+              token,
+              encodeFunctionData({
+                abi,
+                functionName: "approve",
+                args: [portal, value],
+              }),
+            );
+          }
+          show("Portal approved. Confirm the deposit to move CTSI to L2.");
+          refresh((n) => n + 1);
+          return;
+        }
+        if (latest.allowance !== value)
+          throw Error("Allowance changed. Review the amount again.");
         await submit(
           owner,
           portal,
@@ -214,6 +278,8 @@ export function Funds({
             args: [token, app!, value, "0x"],
           }),
         );
+        update(undefined);
+        refresh((n) => n + 1);
       } else {
         if (revenue && !deployer) throw Error("Connect the deployer wallet");
         if (value > (revenue ? profit : available))
@@ -235,28 +301,68 @@ export function Funds({
         );
       }
       edit("");
-      show("Mined. Check the rollup balance before retrying.");
+      show(
+        deposit
+          ? "Deposit mined on L1. Wait for the L2 balance to update before playing."
+          : "Mined. Check the rollup balance before retrying.",
+      );
     });
   return (
-    <details className="funds">
+    <details
+      className="funds"
+      id="portal"
+      onToggle={(e) => toggle(e.currentTarget.open)}
+    >
       <summary>
-        {realFunds ? "CTSI" : "Test CTSI"} · {formatEther(available)} available
-        · {locked} locked
+        Deposit or withdraw {realFunds ? "CTSI" : "Test CTSI"} ·{" "}
+        {formatEther(available)} available · {locked} locked
       </summary>
       <p>
         Provisional rollup balance. Claim withdrawals after finality. Deposits
         require approval and a separate Portal transaction.
       </p>
+      <p>
+        L1 wallet · {l1 ? formatEther(l1.balance) : "…"} {unit} · Portal
+        allowance · {l1 ? formatEther(l1.allowance) : "…"}
+      </p>
       <fieldset disabled={busy}>
+        {!remote && l1?.balance === 0n && (
+          <button
+            onClick={() =>
+              run(async () => {
+                await check();
+                await submit(
+                  owner,
+                  token,
+                  encodeFunctionData({ abi, functionName: "faucet" }),
+                );
+                refresh((n) => n + 1);
+              })
+            }
+          >
+            Claim local test CTSI on L1 · once
+          </button>
+        )}
         <label>
           Amount in {unit}
           <input
             inputMode="decimal"
             value={amount}
-            onChange={(e) => edit(e.target.value)}
+            onChange={(e) => {
+              edit(e.target.value);
+              show("");
+            }}
           />
         </label>
-        <button onClick={() => transfer(true)}>Approve and deposit</button>
+        <button
+          disabled={!l1 || requested <= 0n || requested > l1.balance}
+          onClick={() => transfer(true)}
+        >
+          {approved ? "2 · Deposit via Portal" : "1 · Approve Portal"}
+        </button>
+        {l1 && requested > l1.balance && (
+          <p>Insufficient L1 balance for this deposit.</p>
+        )}
         <button onClick={() => transfer(false)}>Request withdrawal</button>
         {deployer && (
           <>

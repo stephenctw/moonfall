@@ -63,7 +63,7 @@ case "${1:-devnet}" in
    exec node tests/frontend/demo.mjs http://127.0.0.1:5174/ ;;
  test-wallet)
    playwright install chromium --only-shell
-   exec node tests/frontend/wallet-test.mjs ;;
+   exec node tests/frontend/wallet-test.mjs "${@:2}" ;;
  test-node-recovery)
    exec node tests/frontend/restart.mjs "${2:?Supply the dispute application}" "${3:?Supply the settled dispute room}" ;;
  test-recovery)
@@ -120,7 +120,7 @@ case "${1:-devnet}" in
  verify)
    prepare_python
    app="${2:?Pass the fresh dispute devnet application address}"
-   node infrastructure/tokens/mock.mjs "$app"
+   node infrastructure/tokens/mock.mjs "$app" --fixture
    room="dusk-$(date +%s)"
    MOONFALL_TEST_ROOM="$room" node tests/frontend/devnet.mjs "$app"
    node tests/frontend/tournament.mjs "$app" 0
@@ -132,5 +132,5 @@ case "${1:-devnet}" in
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL VITE_OPERATOR
    export VITE_APP="${2:?Pass the local application address}"
    with_chat vite application/frontend --mode devnet --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+ *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-portal|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac

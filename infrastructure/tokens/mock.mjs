@@ -63,7 +63,8 @@ const result = JSON.parse(
 );
 if (!result.contracts) throw Error(JSON.stringify(result.errors));
 const code = result.contracts["MockCTSI.sol"].MockCTSI.evm;
-if (!(await client.getCode({ address: token }))) {
+const fresh = !(await client.getCode({ address: token }));
+if (fresh) {
   assert.equal(await client.getTransactionCount({ address: operator }), 0);
   const receipt = await mined(
     client.deployContract({
@@ -102,10 +103,48 @@ const inputBox = "0xEbE915623f5887426C23C89fbD1de5c497e0e08E";
 const initial = await inspect();
 assert.equal(initial.assets.token, token);
 assert.equal(initial.assets.portal, portal);
+const fixture = ["--fixture", "--withdraw"].includes(process.argv[3]);
 for (const account of addresses.slice(0, 9)) {
   const call = (address, functionName, ...args) =>
     mined(client.writeContract({ account, address, functionName, args, abi }));
   const who = account.toLowerCase();
+  if (!fixture) {
+    // On reattach a zero L1 balance can also mean a full deposit.
+    const balance = () =>
+      client.readContract({
+        address: token,
+        abi,
+        functionName: "balanceOf",
+        args: [account],
+      });
+    if (!fresh) {
+      if ((await balance()) > 0n) continue;
+      const minted = await client.getContractEvents({
+        address: token,
+        abi: parseAbi([
+          "event Transfer(address indexed from,address indexed to,uint256 amount)",
+        ]),
+        eventName: "Transfer",
+        fromBlock: 0n,
+      });
+      if (
+        minted.some(
+          (e) =>
+            e.args.from === "0x0000000000000000000000000000000000000000" &&
+            e.args.to?.toLowerCase() === who,
+        )
+      )
+        continue;
+    }
+    await call(token, "faucet");
+    assert.equal(
+      await balance(),
+      parseEther("100000"),
+      "Faucet did not credit " + who,
+    );
+    console.log("L1 ready", who);
+    continue;
+  }
   const balance = (await inspect(who)).balances[who] || 0;
   if (balance >= 20000) continue;
   const amount = parseEther("30000");
@@ -121,6 +160,12 @@ for (const account of addresses.slice(0, 9)) {
   await call(token, "approve", portal, amount);
   await call(portal, "depositErc20Tokens", token, app, amount, "0x");
   console.log("Deposited", who);
+}
+if (!fixture) {
+  console.log(
+    "L1 wallets ready. Approve and deposit through the Portal in Moonfall.",
+  );
+  process.exit();
 }
 for (const p of addresses.slice(0, 9)) {
   const who = p.toLowerCase();

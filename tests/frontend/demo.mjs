@@ -42,6 +42,11 @@ async function play(context, url, mode, count) {
       await page.getByLabel("Player 2 name").fill("小月");
       await button("Start match").click();
     }
+    await button("Enter match").click();
+    await page
+      .locator(".l2-strip")
+      .getByText("2500 locked per seat")
+      .waitFor({ timeout: 180000 });
     const alert = page.getByRole("alert");
     await page.locator(".deadline").or(alert).first().waitFor();
     if (await alert.isVisible())
@@ -233,6 +238,11 @@ async function play(context, url, mode, count) {
       }),
     );
     assert.ok(await button("Rematch").isEnabled());
+    await page
+      .locator(".l2-strip")
+      .getByText("0 locked per seat", { exact: true })
+      .waitFor();
+    await page.locator(".l2-strip").filter({ hasText: /mCTSI/ }).waitFor();
     await button(/Back to lobby/).click();
     assert.equal(
       await page.evaluate(() => JSON.stringify(localStorage)),

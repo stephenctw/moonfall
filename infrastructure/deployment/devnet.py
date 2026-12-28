@@ -29,13 +29,17 @@ def check_ports(existing):
 
 
 def main(args):
-    test = args[0] if args in (["--test"], ["--test-pack"], ["--test-dispute"]) else ""
+    test = (
+        args[0]
+        if args in (["--test"], ["--test-pack"], ["--test-portal"], ["--test-dispute"])
+        else ""
+    )
     dispute = test == "--test-dispute"
     if test:
         args = []
     if len(args) > 1 or (args and not re.fullmatch(ADDRESS, args[0])):
         raise SystemExit(
-            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-pack|--test-dispute]"
+            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-pack|--test-portal|--test-dispute]"
         )
     if not hasattr(termios, "tcsetwinsize"):
         raise SystemExit("Install Python 3.11 or newer first.")
@@ -105,17 +109,22 @@ def main(args):
             if launch("verify", app).wait():
                 raise SystemExit("Dispute verification failed.")
             return
-        print(f"Funding nine Anvil seats through the ERC-20 Portal for {app}")
-        if launch("mock", app).wait():
+        print(f"Preparing nine Anvil L1 wallets for {app}")
+        if launch(
+            "mock", app, "--fixture" if test == "--test-pack" else "--l1-only"
+        ).wait():
             raise SystemExit("Could not fund the local game.")
-        if test:
+
+        def paid_pack():
             subprocess.run(
                 ["node", "tests/frontend/devnet.mjs", app, "--pack"],
                 env=env,
                 check=True,
             )
-            if test == "--test-pack":
-                return
+
+        if test == "--test-pack":
+            paid_pack()
+            return
         keeper = launch("keeper", app, "--submit")
         web = launch("web", app)
         print("Open http://127.0.0.1:5174/ when Vite is ready. Ctrl+C stops the game.")
@@ -128,6 +137,11 @@ def main(args):
                 time.sleep(1)
             else:
                 raise SystemExit("Web launcher failed")
+            if launch("test-wallet", "--portal").wait():
+                raise SystemExit("Manual Portal deposit checks failed.")
+            paid_pack()
+            if test == "--test-portal":
+                return
             if launch("test-devnet").wait():
                 raise SystemExit("Browser devnet checks failed.")
             if launch("test-wallet").wait():

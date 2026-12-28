@@ -1,3 +1,4 @@
+import { DemoBalance, DemoFunding, DemoPool } from "./DemoFunding";
 import { lastWords } from "../../infrastructure/networking/speech.mjs";
 import { PackTurn } from "./PackTurn";
 import { CartesiCredit } from "./CartesiCredit";
@@ -206,6 +207,7 @@ function Match({
             <CartesiCredit />
           </div>
         </header>
+        <DemoBalance game={g} humans={humans} names={snapshot?.names ?? {}} />
         {error ? (
           <article>
             <p role="alert">{error}</p>
@@ -421,7 +423,10 @@ function Match({
 export default function Devnet({
   lobby: Lobby,
 }: {
-  lobby: React.ComponentType<{ menu?: React.ReactNode }>;
+  lobby: React.ComponentType<{
+    menu?: React.ReactNode;
+    pool?: React.ReactNode;
+  }>;
 }) {
   const [match, setMatch] = useState<{
     mode: Mode;
@@ -429,21 +434,33 @@ export default function Devnet({
     avatars: string[];
     capacity: number;
   }>();
-  const [round, change] = useState(0);
+  const [playing, play] = useState(false);
+  function leave() {
+    play(false);
+    setMatch(undefined);
+  }
+  if (match && !playing)
+    return (
+      <DemoFunding
+        capacity={match.capacity}
+        leave={leave}
+        start={() => play(true)}
+      />
+    );
   if (match)
     return (
       <Match
-        key={round}
         mode={match.mode}
         avatars={match.avatars}
         chosen={match.names}
         capacity={match.capacity}
-        restart={() => change(round + 1)}
-        leave={() => setMatch(undefined)}
+        restart={() => play(false)}
+        leave={leave}
       />
     );
   return (
     <Lobby
+      pool={<DemoPool />}
       menu={
         <DemoMenu
           launch={(mode, names, capacity = 6, avatars = []) =>

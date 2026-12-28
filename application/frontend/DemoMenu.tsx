@@ -54,7 +54,7 @@ export function DemoMenu({ launch }: { launch: Launch }) {
             onChange={(e) => size(Number(e.target.value))}
           >
             <option value="6">Classic · 6 seats · 2,500 mCTSI per seat</option>
-            <option value="9">Pack · 9 seats · Free</option>
+            <option value="9">Pack · 9 seats</option>
           </select>
           {(setup === "solo"
             ? ["Your name"]
@@ -120,8 +120,9 @@ export function DemoMenu({ launch }: { launch: Launch }) {
         {choice("wrongVillager")}
       </div>
       <p>
-        Local wallets sign automatically with mock CTSI. Keep this tab open
-        until settlement. Leaving discards your keys and can forfeit the stake.
+        Deposit mock CTSI through the Portal first. Local wallets then sign game
+        actions automatically. Keep this tab open until settlement. Leaving
+        discards your keys and can forfeit the stake.
       </p>
     </section>
   );

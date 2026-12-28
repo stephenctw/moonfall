@@ -6,7 +6,8 @@ import { Ambience } from "./Scene";
 import { Invite, Avatar, useProfile } from "./Social";
 import { Alerts } from "./Alerts";
 import { Transactions } from "../../infrastructure/wallet/Transactions";
-import { Funds } from "../../infrastructure/tokens/Funds";
+import { formatEther } from "viem";
+import { Funds, credit } from "../../infrastructure/tokens/Funds";
 import {
   app,
   remote,
@@ -48,7 +49,13 @@ function nextSeat(game: Game) {
   if (game.phase === "lobby") return demos.find((p) => !game.keys[p]);
   return game.pending[0];
 }
-function App({ menu }: { menu?: React.ReactNode }) {
+function App({
+  menu,
+  pool,
+}: {
+  menu?: React.ReactNode;
+  pool?: React.ReactNode;
+}) {
   const [who, choose] = useState(app ? "" : demos[0]),
     [id, open] = useState(/^[a-z0-9-]{1,32}$/.test(initial) ? initial : ""),
     [avatar, decorate] = useState(""),
@@ -182,7 +189,11 @@ function App({ menu }: { menu?: React.ReactNode }) {
     }
   }
   const reserved = waiting.rooms.find((r) => r.id === id);
+  const account = who && lobby && who in lobby.balances ? lobby : undefined;
+  const needsDeposit =
+    !!app && !!who && (!account || credit(account, who) === 0n);
   function unsafe(amount: number, size: number) {
+    if (needsDeposit) return true;
     return (
       !!amount &&
       (!lobby ||
@@ -228,6 +239,8 @@ function App({ menu }: { menu?: React.ReactNode }) {
       if (!/^[a-z0-9-]{1,32}$/.test(game))
         throw Error("Use 1–32 letters, numbers or hyphens");
       const debit = start?.stake ?? (action === "join" ? g?.stake || 0 : 0);
+      if ((action === "create" || action === "join") && needsDeposit)
+        throw Error("Deposit CTSI through the Portal before registering.");
       if (debit && (!lobby || (lobby.balances[who] ?? lobby.initial) < debit))
         throw Error("Insufficient available CTSI for this room.");
       if (action === "create" || action === "join") {
@@ -324,7 +337,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
         <div className="wallet">
           <Ambience />
           {who && <Alerts key={who} room={pending} now={now} />}
-          {who && lobby && (
+          {!app && who && lobby && (
             <span>
               {lobby.balances[who] ?? lobby.initial} {unit}
             </span>
@@ -352,6 +365,47 @@ function App({ menu }: { menu?: React.ReactNode }) {
           )}
         </div>
       </header>
+      {app && (
+        <div className="l2-strip" aria-label="L2 balance">
+          {!who && pool ? (
+            pool
+          ) : (
+            <strong>
+              L2 available ·{" "}
+              {account
+                ? formatEther(credit(account, who)) + " " + unit
+                : who
+                  ? "Loading…"
+                  : "Connect a wallet"}
+            </strong>
+          )}
+          {account && (
+            <>
+              <span>{account.locked} locked</span>
+              <button
+                className="quiet"
+                onClick={() => {
+                  const panel =
+                    document.querySelector<HTMLDetailsElement>("#portal");
+                  if (panel) {
+                    panel.open = true;
+                    panel.scrollIntoView({ block: "center" });
+                  }
+                }}
+              >
+                Deposit / withdraw
+              </button>
+            </>
+          )}
+          {offline && <span>Last known balance</span>}
+        </div>
+      )}
+      {needsDeposit && account && !g?.keys[who] && (
+        <p>
+          Deposit CTSI from L1 through the Portal before registering.
+          Reservations remain free.
+        </p>
+      )}
 
       {app && (
         <p className="node-state">
@@ -383,7 +437,7 @@ function App({ menu }: { menu?: React.ReactNode }) {
         <History key={"history-" + who} who={who} open={open} />
       )}
       {app && who && <Transactions who={who} />}
-      {app && who && lobby && who in lobby.balances && !id && (
+      {app && who && lobby && who in lobby.balances && (
         <Funds key={who} {...{ who, lobby, busy, run, history, historyPage }} />
       )}
       {error && (

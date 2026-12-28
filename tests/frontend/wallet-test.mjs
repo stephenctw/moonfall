@@ -48,7 +48,55 @@ try {
       window.selected = actor;
       window.changeAccount([actor]);
     }, accounts[i]);
-  if (process.argv.includes("--earnings")) {
+  if (process.argv.includes("--portal")) {
+    const button = (name) => page.getByRole("button", { name });
+    const balance = page.locator(".l2-strip");
+    await balance.getByText(/L2 available · 0 test CTSI/).waitFor();
+    await button("Deposit / withdraw").click();
+    const amount = page.getByLabel("Amount in test CTSI");
+    await amount.fill("1.5");
+    await button("1 · Approve Portal").click();
+    await button("2 · Deposit via Portal").waitFor();
+    assert.match(await balance.innerText(), /0 test CTSI/);
+    await page.evaluate(() => (window.denyNext = true));
+    await button("2 · Deposit via Portal").click();
+    await page.locator("aside[role=alert]").waitFor();
+    assert.match(await balance.innerText(), /0 test CTSI/);
+    await button("2 · Deposit via Portal").click();
+    await balance.getByText(/1.5 test CTSI/).waitFor();
+    assert.equal(await page.evaluate(() => window.requests), 3);
+    await seat(1);
+    await balance.getByText(/L2 available · 0 test CTSI/).waitFor();
+    await page.setViewportSize({ width: 375, height: 812 });
+    await button(/Play solo/).click();
+    await page.locator(".demo-menu").getByLabel("Table size").selectOption("9");
+    await page.getByLabel("Your name").fill("Luna");
+    await button("Start match").click();
+    await page.locator(".fund-table tbody tr").nth(8).waitFor();
+    assert.ok(await button("Enter match").isDisabled());
+    const perSeat = page.getByLabel(/Deposit per underfunded seat/);
+    await perSeat.fill("1");
+    assert.ok(await button("1 · Approve Portal").isDisabled());
+    await perSeat.fill("30000");
+    await button("1 · Approve Portal").click();
+    await button("2 · Deposit via Portal").waitFor();
+    assert.ok(await button("Enter match").isDisabled());
+    await button("2 · Deposit via Portal").click();
+    await page
+      .getByText("Deposit credited on L2.")
+      .waitFor({ timeout: 120000 });
+    assert.equal(await page.locator(".fund-table tbody strong").count(), 9);
+    assert.ok(await button("Enter match").isEnabled());
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    assert.deepEqual(errors, []);
+    console.log(
+      "Portal passed · wallet rejection, fractional L2 balance, account switch and nine manual Anvil deposits",
+    );
+  } else if (process.argv.includes("--earnings")) {
     for (const [i, amount] of [
       [2, "400"],
       [9, "600"],

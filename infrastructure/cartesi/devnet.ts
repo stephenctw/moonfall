@@ -14,6 +14,8 @@ import {
   inputBox,
   nodeUrl,
   rpcUrl,
+  token,
+  portal,
 } from "../deployment/deployment";
 import { rpc } from "../wallet/client";
 import { inputEvent } from "../wallet/transactions";
@@ -35,21 +37,126 @@ async function checkLocal() {
   )
     throw Error("Bot play requires ./start devnet on localhost");
 }
-export async function localAccounts(capacity = 6) {
+export async function demoAccounts(capacity = 6) {
   await checkLocal();
   const accounts = (await wallet.getAddresses())
     .slice(0, capacity)
     .map((a) => a.toLowerCase());
   if (accounts.length !== capacity)
     throw Error("More unlocked Anvil accounts required");
-  if (capacity === 9) return accounts;
-  for (const who of accounts) {
-    const lobby = await inspect("", undefined, { who });
-    if (!(lobby.balances[who] >= 2500))
-      throw Error("Insufficient mCTSI. Run ./start mock " + app);
-  }
-
   return accounts;
+}
+
+export const demoStake = 2500n * 10n ** 18n;
+export async function demoBalances(wallets: string[]) {
+  const lobby = await inspect("", undefined, { wallets });
+  return Object.fromEntries(
+    wallets.map((w) => {
+      const whole = lobby.balances[w];
+      if (!Number.isSafeInteger(whole))
+        throw Error(
+          "Missing L2 balance. Restart the devnet with the current image.",
+        );
+      return [
+        w,
+        BigInt(whole) * 10n ** 18n + BigInt(lobby.dust[w] ?? 0),
+      ] as const;
+    }),
+  );
+}
+
+export async function localAccounts(capacity = 6) {
+  const wallets = await demoAccounts(capacity);
+  const balances = await demoBalances(wallets);
+  if (wallets.some((w) => !(balances[w] >= demoStake)))
+    throw Error(
+      "Deposit at least 2,500 mCTSI per seat through the Portal before starting.",
+    );
+  return wallets;
+}
+
+const fundingAbi = parseAbi([
+  "function balanceOf(address) view returns(uint256)",
+  "function allowance(address,address) view returns(uint256)",
+  "function approve(address,uint256) returns(bool)",
+  "function depositErc20Tokens(address,address,uint256,bytes)",
+]);
+
+export async function fundingState(capacity: number) {
+  const wallets = await demoAccounts(capacity);
+  const balances = await demoBalances(wallets);
+  return Promise.all(
+    wallets.map(async (who) => {
+      const account = who as Address;
+      const [l1, allowance] = await Promise.all([
+        rpc.readContract({
+          address: token,
+          abi: fundingAbi,
+          functionName: "balanceOf",
+          args: [account],
+        }),
+        rpc.readContract({
+          address: token,
+          abi: fundingAbi,
+          functionName: "allowance",
+          args: [account, portal],
+        }),
+      ]);
+      return { who, l1, allowance, l2: balances[who] };
+    }),
+  );
+}
+
+// Each click authorizes exactly one step for the listed disposable wallets.
+export async function fundDemo(
+  capacity: number,
+  selected: string[],
+  amount: bigint,
+  approve: boolean,
+) {
+  const rows = await fundingState(capacity);
+  const targets = rows.filter((row) => selected.includes(row.who));
+  if (
+    !targets.length ||
+    targets.length !== selected.length ||
+    amount <= 0n ||
+    targets.some(
+      (row) => row.l1 < amount || (!approve && row.allowance !== amount),
+    )
+  )
+    throw Error(
+      "Wallet balances or approval changed. Refresh and review the transfer.",
+    );
+  const results = await Promise.allSettled(
+    targets.map(async (row) => {
+      const account = row.who as Address;
+      const hash = approve
+        ? await wallet.writeContract({
+            account,
+            abi: fundingAbi,
+            address: token,
+            functionName: "approve",
+            args: [portal, amount],
+          })
+        : await wallet.writeContract({
+            account,
+            abi: fundingAbi,
+            address: portal,
+            functionName: "depositErc20Tokens",
+            args: [token, app!, amount, "0x"],
+          });
+      const receipt = await rpc.waitForTransactionReceipt({
+        hash,
+        pollingInterval: 250,
+      });
+      if (receipt.status !== "success")
+        throw Error("Token transaction reverted");
+    }),
+  );
+  if (results.some((r) => r.status === "rejected"))
+    throw Error(
+      "Some transfers failed. Review the updated wallet balances before retrying.",
+    );
 }
 
 async function notice(index: bigint, hash: Hash, signal: AbortSignal) {

@@ -1,3 +1,5 @@
+import json
+
 from application.backend.registry import Registry
 from infrastructure.cartesi.rollups import process
 from infrastructure.tokens.assets import UNIT, config
@@ -95,6 +97,24 @@ class SafetyTests(MatchCase):
         self.assertEqual(len(view["games"]), 20)
         self.assertEqual(view["balances"], {})
         self.assertEqual(view["total"], len(state.games))
+
+    def test_bounded_table_balance_view(self):
+        state = Registry(config())
+        wallets = [f"0x{i:040x}" for i in range(9)]
+        state.balances[wallets[0]] = 123
+        state.assets.dust[wallets[0]] = UNIT // 2
+        state.balances[a] = 600
+
+        def query(group):
+            return state.inspect("?" + json.dumps({"wallets": group}))
+
+        self.assertEqual(
+            query(wallets)["balances"], {p: state.balances.get(p, 0) for p in wallets}
+        )
+        self.assertEqual(query(wallets)["dust"][wallets[0]], str(UNIT // 2))
+        for invalid in (wallets + [a], "bad", [None], ["deployer"], ["0x1"]):
+            with self.assertRaises(ValueError):
+                query(invalid)
 
     def test_voucher_pages_follow_issuance_across_owners_and_rollback(self):
         state = Registry(config())
