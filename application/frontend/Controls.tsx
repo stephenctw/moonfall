@@ -1,11 +1,11 @@
-import { resolvePack } from "./pack";
 import { lastWords } from "../../infrastructure/networking/speech.mjs";
 import { PackTurn } from "./PackTurn";
 import { app, unit } from "../../infrastructure/deployment/deployment";
 import { usePlayerName } from "../../infrastructure/networking/players";
 import { Enrollment } from "../../infrastructure/sessions/Enrollment";
-import { RoleSetup } from "./RoleSetup";
-import { NOOP, validRole, seats, move, reveal } from "./crypto";
+import { AutomaticAction } from "./AutomaticAction";
+import type { Automatic } from "./automatic";
+import { NOOP, validRole, seats, move } from "./crypto";
 import { actions } from "./Scene";
 import type { Game } from "./model";
 
@@ -120,26 +120,8 @@ export function Controls({
         <p>Challenges logged · {g.challenges.length}</p>
       </>
     );
-  if (
-    remaining <= 0 &&
-    app &&
-    mod &&
-    g.phase !== "audit" &&
-    Object.keys(g.roles).length &&
-    now < g.deadline + 330
-  )
-    return (
-      <button
-        onClick={() =>
-          play(
-            "audit",
-            Promise.resolve().then(() => reveal(g, who)),
-          )
-        }
-      >
-        Review expired turn · publish evidence
-      </button>
-    );
+  // A browser clock alone must never trigger release of the evidence key.
+  // A timeout input moves the guest into audit before we publish it.
   if (remaining <= 0)
     return app ? (
       <button onClick={() => play("timeout")}>Submit timeout</button>
@@ -158,42 +140,35 @@ export function Controls({
         Register seat {g.stake ? "· " + g.stake + " " + unit : ""}
       </Enrollment>
     );
-  if (g.phase === "draw" && g.pending.includes(who))
+  const automatic = (action: Automatic) => (
+    <AutomaticAction
+      key={g.id + who + g.turn + action}
+      {...{ g, who, busy, play, action }}
+    />
+  );
+  if (g.phase === "draw" && g.pending.includes(who)) return automatic("draw");
+  if (
+    g.phase === "check" &&
+    lastWords(g).length &&
+    g.history.at(-1)!.time + 15 > now
+  )
     return (
-      <RoleSetup
-        key={g.turn}
-        g={g}
-        who={who}
-        busy={busy}
-        play={play}
-        action="draw"
-      />
+      <p>
+        Last words · {lastWords(g).map(name).join(", ")} ·{" "}
+        {g.history.at(-1)!.time + 15 - now}s
+      </p>
     );
-  if (g.phase === "deal" && mod)
-    return (
-      <RoleSetup
-        key={g.turn}
-        g={g}
-        who={who}
-        busy={busy}
-        play={play}
-        action="deal"
-      />
-    );
+  if (mod && member) {
+    if (g.phase === "deal" || g.phase === "check" || g.phase === "audit")
+      return automatic(g.phase);
+    if (g.phase === "resolve") return automatic("kill");
+    return <p>Waiting for {expected}.</p>;
+  }
   if (g.phase === "confirm" && g.pending.includes(who)) {
     if (!secret) return <p>Checking your encrypted role…</p>;
     if (!validRole(g, secret))
       return <p>Role could not be verified. Confirmation withheld.</p>;
-    return (
-      <RoleSetup
-        key={g.turn}
-        g={g}
-        who={who}
-        busy={busy}
-        play={play}
-        action="confirm"
-      />
-    );
+    return automatic("confirm");
   }
   if (g.phase === "night" && alive && !g.moves[who]) {
     if (g.capacity === 9)
@@ -215,63 +190,9 @@ export function Controls({
         play("move", move(g, who, String(seats(g).indexOf(p)))),
       );
   }
-  if (g.phase === "resolve" && mod && g.capacity === 9)
-    return (
-      <button onClick={() => play("kill", resolvePack(g))}>
-        Resolve private orders
-      </button>
-    );
-  if (g.phase === "resolve" && mod)
-    return (
-      <>
-        <p>Wolf’s order is preselected. Changes are checked during replay.</p>
-        {order("Announce victim", (p) => play("kill", p))}
-      </>
-    );
   if (g.phase === "vote" && now < g.vote_opens)
     return <p>Discuss suspects · Voting opens in {g.vote_opens - now}s</p>;
   if (g.phase === "vote" && g.pending.includes(who))
     return order("Cast public vote", (p) => play("vote", p));
-  if (
-    g.phase === "check" &&
-    lastWords(g).length &&
-    g.history.at(-1)!.time + 15 > now
-  )
-    return (
-      <p>
-        Last words · {lastWords(g).map(name).join(", ")} ·{" "}
-        {g.history.at(-1)!.time + 15 - now}s
-      </p>
-    );
-  if (g.phase === "check" && mod)
-    return (
-      <RoleSetup
-        key={g.turn}
-        g={g}
-        who={who}
-        busy={busy}
-        play={play}
-        action="check"
-      />
-    );
-  if (g.phase === "audit" && mod)
-    return (
-      <>
-        <p>
-          Publish the moderator’s one-game key for final verification. All roles
-          and night orders will become public.
-        </p>
-        <button
-          onClick={() =>
-            play(
-              "audit",
-              Promise.resolve().then(() => reveal(g, who)),
-            )
-          }
-        >
-          Run verification
-        </button>
-      </>
-    );
   return <p>Next · {expected}</p>;
 }

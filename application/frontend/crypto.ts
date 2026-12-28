@@ -226,10 +226,6 @@ export async function huntOrder(g: Game) {
   }
 }
 
-export async function victim(g: Game) {
-  return (await huntOrder(g))?.target;
-}
-
 async function hash(...parts: (string | number)[]) {
   return hex(await api.digest("SHA-256", encoder.encode(parts.join(":"))));
 }

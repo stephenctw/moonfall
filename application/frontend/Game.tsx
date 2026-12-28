@@ -12,7 +12,8 @@ import { sessionFor } from "../../infrastructure/sessions/signers";
 import { usePlayerName } from "../../infrastructure/networking/players";
 import { consensus } from "../../infrastructure/cartesi/network";
 import { Scene, labels, Vision, actions } from "./Scene";
-import { hasSeat, role, victim } from "./crypto";
+import { preview } from "../economy";
+import { hasSeat, role } from "./crypto";
 
 const titles: Record<string, string> = {
   lobby: "Register your seat",
@@ -70,18 +71,11 @@ export function Table({
     closed = g.phase === "closed";
   useEffect(() => {
     let active = true;
+    set("");
     if (!closed && g.roles[who])
       role(g, who)
         .then((r) => {
           if (active) set(r);
-        })
-        .catch((e) => {
-          if (active) set(String(e));
-        });
-    if (mod && g.capacity !== 9 && g.phase === "resolve")
-      victim(g)
-        .then((p) => {
-          if (active) pick(p || "");
         })
         .catch((e) => {
           if (active) set(String(e));
@@ -112,9 +106,7 @@ export function Table({
             !g.moves[who] &&
             actions[secret]
           ? g.alive.filter((p) => p !== who)
-          : g.phase === "resolve" && mod && g.capacity !== 9
-            ? g.alive
-            : [];
+          : [];
   const fees = g.stake > 0 && !closed && (
     <StakePreview capacity={g.capacity} stake={g.stake} cost={cost} />
   );
@@ -224,7 +216,7 @@ export function Table({
             {!closed && member && (
               <p className="objective">
                 {mod
-                  ? "Resolve the night orders and verify the match."
+                  ? "Keep this room open. Your browser handles the deal, night orders, victory checks and final audit."
                   : secret === "W"
                     ? g.capacity === 9
                       ? "Eliminate all ordinary villagers or all special roles."
@@ -233,6 +225,41 @@ export function Table({
                       ? "Find and vote out every wolf."
                       : ""}
               </p>
+            )}
+            {mod && !closed && member && (
+              <section aria-label="Moderator dashboard">
+                <strong>
+                  {missing
+                    ? "Automation paused"
+                    : !app
+                      ? "Automatic moderation"
+                      : sessionFor(g, who)
+                        ? "Auto-sign on for this game"
+                        : "Approve each action in MetaMask"}
+                </strong>
+                <p>
+                  {g.alive.length} players alive ·{" "}
+                  {
+                    g.history.filter(
+                      (e) =>
+                        e.actor === who &&
+                        ["deal", "kill", "check"].includes(e.action),
+                    ).length
+                  }{" "}
+                  moderator actions accepted
+                </p>
+                {g.stake > 0 && (
+                  <p>
+                    Verified return ·{" "}
+                    {g.stake + preview(g.capacity, g.stake, 0).moderator} {unit}{" "}
+                    before gas
+                  </p>
+                )}
+                <p>
+                  The final audit publishes the one-game evidence key and
+                  reveals all roles.
+                </p>
+              </section>
             )}
             {secret === "S" && <Vision g={g} who={who} />}
             {missing ? (

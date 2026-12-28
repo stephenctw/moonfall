@@ -29,3 +29,35 @@ test("night, last words and spectator permissions", () => {
   assert.ok(canSpeak(g, "a"));
   assert.ok(!canSpeak(g, "c"));
 });
+
+test("an assigned moderator is read-only even in setup, last words or stale seat lists", () => {
+  const g = {
+    capacity: 9,
+    moderator: "m",
+    keys: { m: 1, p: 1 },
+    alive: ["m", "p"],
+    round: 0,
+    phase: "deal",
+  };
+  assert.ok(canSpeak(g, "p"));
+  for (const phase of [
+    "deal",
+    "confirm",
+    "night",
+    "resolve",
+    "check",
+    "vote",
+    "audit",
+    "closed",
+  ]) {
+    Object.assign(g, {
+      phase,
+      stage: "hunt",
+      fallen: ["m"],
+      round: ["deal", "confirm"].includes(phase) ? 0 : 1,
+    });
+    assert.equal(canSpeak(g, "m"), false);
+    assert.equal(canWhisper(g, "m", "p"), false);
+    assert.equal(canWhisper(g, "p", "m"), false);
+  }
+});

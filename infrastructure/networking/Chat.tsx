@@ -13,6 +13,7 @@ export function Chat({ game, who }: { game: Game; who: string }) {
   const room = game.id;
   const latest = useRef(game);
   latest.current = game;
+  const moderator = game.moderator === who;
   const allowed = canSpeak(game, who);
   const [mate, setMate] = useState("");
   const [privateLines, record] = useState<Line[]>([]);
@@ -89,6 +90,19 @@ export function Chat({ game, who }: { game: Game; who: string }) {
     player.start(time);
     schedule.current.set(actor, time + buffer.duration);
   }
+  async function listenOnly() {
+    if (voice) return stop();
+    if (context.current) return;
+    const ctx = new AudioContext({ sampleRate: 16000 });
+    context.current = ctx;
+    try {
+      await ctx.resume();
+      if (context.current === ctx) enable(true);
+    } catch {
+      stop();
+      warn("Audio playback unavailable.");
+    }
+  }
   async function speak() {
     if (voice) return stop();
     if (context.current) return;
@@ -109,7 +123,11 @@ export function Chat({ game, who }: { game: Game; who: string }) {
       const capture = new AudioWorkletNode(ctx, "capture");
       capture.port.onmessage = ({ data }) => {
         const ws = socket.current;
-        if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 16384)
+        if (
+          canSpeak(latest.current, who) &&
+          ws?.readyState === WebSocket.OPEN &&
+          ws.bufferedAmount < 16384
+        )
           ws.send(data);
       };
       ctx
@@ -188,8 +206,9 @@ export function Chat({ game, who }: { game: Game; who: string }) {
         <button onClick={join}>{state}</button>
       </div>
       <p>
-        Off-chain · This local server relays live text and audio. Everyone in
-        the room can join.
+        {moderator
+          ? "Moderator · Read and listen only. Your microphone is disabled."
+          : "Off-chain · The server relays live text and audio to room members."}
       </p>
       {error && <p>{error}</p>}
       {state === "Leave chat" && (
@@ -234,7 +253,13 @@ export function Chat({ game, who }: { game: Game; who: string }) {
             </form>
           )}
           {!allowed ? (
-            <p>Village chat · Listen only</p>
+            moderator ? (
+              <button onClick={listenOnly}>
+                {voice ? "Stop listening" : "Listen to village"}
+              </button>
+            ) : (
+              <p>Village chat · Listen only</p>
+            )
           ) : (
             <>
               {lastWords(game).includes(who) && <p>Your last words</p>}

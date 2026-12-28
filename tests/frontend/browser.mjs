@@ -156,12 +156,8 @@ async function independentSeats() {
       }),
     );
     const host = seats[moderator];
-    await host.waitForFunction(
-      (expected) =>
-        document.querySelector('[aria-label="Target"]')?.value === expected,
-      address(victim),
-    );
-    await button(host, "Announce victim").click();
+    await host.getByRole("region", { name: "Moderator dashboard" }).waitFor();
+    assert.equal(await host.getByLabel("Target").count(), 0);
     await host.getByText(/Last words ·/).waitFor();
     await host
       .getByText(/Last words ·/)
@@ -176,7 +172,9 @@ async function independentSeats() {
         }),
     );
 
-    await button(host, "Run verification").click({ timeout: 24000 });
+    await host
+      .getByText("Match archive", { exact: true })
+      .waitFor({ timeout: 24000 });
     await Promise.all(
       living.map((i) =>
         seats[i].getByRole("button", { name: /Challenge ·/ }).click(),
@@ -222,6 +220,18 @@ async function match(scenario) {
     assert(response.ok());
     return response.json();
   }
+  async function automatic(i, action) {
+    const [response] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.url() === url + "/play" &&
+          r.request().postDataJSON().command.action === action,
+      ),
+      seat(i),
+    ]);
+    assert.equal(response.status(), 200, await response.text());
+    await page.waitForFunction(() => !document.querySelector("aside"));
+  }
   const checkVictory = async (i) => {
     await seat(moderator);
     // Allow the moderator's 15-second last words window before auto-check.
@@ -233,6 +243,7 @@ async function match(scenario) {
     assert.equal(game.history.at(-1).action, "check");
     assert.equal(game.history.at(-1).actor, address(moderator));
     assert.ok(!game.history.some((e) => e.action === "reveal"));
+    if (game.phase === "closed") return;
     assert.equal(game.result.roles, undefined);
     assert.equal(game.revealed, undefined);
     assert.equal(
@@ -330,14 +341,23 @@ async function match(scenario) {
         );
       }
     }
-    await seat(moderator);
-    await page.waitForFunction(
-      (expected) =>
-        document.querySelector('[aria-label="Target"]')?.value === expected,
-      address(target),
-    );
-    if (announced !== target) await select(announced);
-    await click("Announce victim");
+    // Simulate a modified client at the transport boundary. The real UI
+    // must always choose the legitimate victim and offer no target override.
+    if (announced !== target)
+      await page.route(
+        "**/play",
+        async (route) => {
+          const body = route.request().postDataJSON();
+          assert.equal(body.command.action, "kill");
+          assert.equal(body.command.value, address(target));
+          body.command.value = address(announced);
+          await route.continue({ postData: JSON.stringify(body) });
+        },
+        { times: 1 },
+      );
+    await automatic(moderator, "kill");
+    await page.getByRole("region", { name: "Moderator dashboard" }).waitFor();
+    assert.equal(await page.getByLabel("Target").count(), 0);
     assert.equal((await inspect()).victim, address(announced));
     await checkVictory(announced);
   };
@@ -433,18 +453,6 @@ async function match(scenario) {
       await page.getByText("Back up or restore this seat").click();
       assert(!JSON.stringify(await inspect()).includes("Ready for night?"));
     }
-    async function automatic(i, action) {
-      const [response] = await Promise.all([
-        page.waitForResponse(
-          (r) =>
-            r.url() === url + "/play" &&
-            r.request().postDataJSON().command.action === action,
-        ),
-        seat(i),
-      ]);
-      assert.equal(response.status(), 200, await response.text());
-      await page.waitForFunction(() => !document.querySelector("aside"));
-    }
     for (const i of all.slice(0, 5)) await automatic(i, "draw");
     const drawn = await inspect();
     moderator = all.find((i) => address(i) === drawn.moderator);
@@ -452,6 +460,17 @@ async function match(scenario) {
     const players = all.filter((i) => i !== moderator);
     if (moderator !== 4) await automatic(moderator, "deal");
     await page.getByText("Check your role").waitFor();
+    if (scenario === "village") {
+      await page.getByText("Join chat", { exact: true }).click();
+      await page.getByText("Listen to village", { exact: true }).click();
+      await page.getByText("Stop listening", { exact: true }).waitFor();
+      assert.equal(await page.getByLabel("Chat message").count(), 0);
+      assert.equal(
+        await page.getByText("Join voice", { exact: true }).count(),
+        0,
+      );
+      await page.getByText("Leave chat", { exact: true }).click();
+    }
     const wolves = [];
     for (const i of players) {
       await automatic(i, "confirm");
@@ -582,7 +601,11 @@ async function match(scenario) {
       await checkVictory(wolf);
     }
     await seat(moderator);
-    await click("Run verification");
+    await page.getByText("Match archive", { exact: true }).waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Run verification" }).count(),
+      0,
+    );
     const { result } = await inspect();
     assert.equal(result.status, cheated ? "invalid" : "verified");
     assert.equal(result.winner, cheated ? "" : expectedWinner);

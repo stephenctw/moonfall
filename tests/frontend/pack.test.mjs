@@ -215,7 +215,17 @@ for line in sys.stdin:
     await send(p, p === actors[0] ? "create" : "join", await c.register(id, p));
   for (const p of actors) await send(p, "draw", await c.draw(g, p));
   const mod = g.moderator;
-  await send(mod, "deal", await c.deal(g));
+  const { automaticPayload } = await server.ssrLoadModule(
+    "/application/frontend/automatic.ts",
+  );
+  const moderate = async (action) =>
+    send(mod, action, await automaticPayload(g, mod, action));
+  await assert.rejects(automaticPayload(g, mod, "audit"), /audit phase/);
+  await assert.rejects(
+    automaticPayload(g, g.alive[0], "deal"),
+    /Moderator required/,
+  );
+  await moderate("deal");
   const byRole = {};
   for (const p of g.alive) {
     (byRole[await c.role(g, p)] ??= []).push(p);
@@ -237,23 +247,23 @@ for line in sys.stdin:
         await c.move(g, p, g.keys[raw] ? String(c.seats(g).indexOf(raw)) : raw),
       );
     }
-    await send(mod, "kill", await pack.resolvePack(g));
+    await moderate("kill");
   }
   await step({ [b]: v, [a]: witch, [s]: a });
   assert.equal((await pack.packChoices(g, witch)).prey, v);
   await step({ [witch]: "+" });
   await step({});
   assert.deepEqual(g.fallen, []);
-  await send(mod, "check", await c.victoryCheck(g));
+  await moderate("check");
   for (const p of g.alive) await send(p, "vote", a);
   await step({});
-  await send(mod, "check", await c.victoryCheck(g));
+  await moderate("check");
   await step({ [b]: h, [s]: b });
   assert.equal((await pack.packChoices(g, witch)).prey, undefined);
   await step({});
   await step({ [h]: b });
-  await send(mod, "check", await c.victoryCheck(g));
-  await send(mod, "audit", c.reveal(g, mod));
+  await moderate("check");
+  await moderate("audit");
   assert.equal(g.result.winner, "village");
   await send(v, "challenge");
   assert.deepEqual(g.challenges, [v]);

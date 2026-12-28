@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
-import { draw, deal, victoryCheck } from "./crypto";
+import { automaticPayload, labels, type Automatic } from "./automatic";
 import { type Game } from "./model";
 import { app } from "../../infrastructure/deployment/deployment";
 import { sessionFor } from "../../infrastructure/sessions/signers";
 
 // A room can be reopened while its InputBox transaction is still being
 // processed. Persist the attempt so a poll or remount cannot resubmit it.
-export function RoleSetup({
+export function AutomaticAction({
   g,
   who,
   busy,
@@ -16,7 +16,7 @@ export function RoleSetup({
   g: Game;
   who: string;
   busy: boolean;
-  action: "draw" | "deal" | "confirm" | "check";
+  action: Automatic;
   play: (action: string, value?: unknown) => Promise<boolean>;
 }) {
   const key = ["moonfall-setup", app, g.id, g.keys[who], g.turn, action].join(
@@ -26,18 +26,10 @@ export function RoleSetup({
     "ready" | "requesting" | "pending" | "retry"
   >("ready");
   async function submit() {
+    if (busy || state === "requesting" || state === "pending") return;
     change("requesting");
     localStorage.setItem(key, "requested");
-    const ok = await play(
-      action,
-      action === "draw"
-        ? draw(g, who)
-        : action === "deal"
-          ? deal(g)
-          : action === "check"
-            ? victoryCheck(g)
-            : undefined,
-    );
+    const ok = await play(action, automaticPayload(g, who, action));
     change(ok ? "pending" : "retry");
   }
   useEffect(() => {
@@ -50,14 +42,7 @@ export function RoleSetup({
     const timer = setTimeout(() => change("retry"), 30000);
     return () => clearTimeout(timer);
   }, [state]);
-  const label =
-    action === "draw"
-      ? "draw opening"
-      : action === "deal"
-        ? "role assignment"
-        : action === "check"
-          ? "victory check"
-          : "role confirmation";
+  const label = labels[action];
   if (state === "retry")
     return (
       <>

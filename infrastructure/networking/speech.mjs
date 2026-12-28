@@ -5,7 +5,8 @@ export function lastWords(g) {
   return g.round === 1 ? g.fallen : [];
 }
 export function canSpeak(g, actor) {
-  if (!g.keys[actor] || g.phase === "closed") return false;
+  if (actor === g.moderator || !g.keys[actor] || g.phase === "closed")
+    return false;
   if (!g.round) return true;
   if (g.phase === "check") return lastWords(g).includes(actor);
   return g.phase === "vote" && g.alive.includes(actor);
@@ -15,6 +16,8 @@ export function canWhisper(g, actor, peer) {
     g.capacity === 9 &&
     g.phase === "night" &&
     g.stage === "hunt" &&
+    actor !== g.moderator &&
+    peer !== g.moderator &&
     actor !== peer &&
     g.alive.includes(actor) &&
     g.alive.includes(peer)
