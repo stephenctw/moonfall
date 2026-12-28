@@ -200,7 +200,7 @@ export function Chat({ game, who }: { game: Game; who: string }) {
     };
   }
   return (
-    <article className="chat">
+    <article id="chat" className="chat">
       <div className="bar">
         <h2>Village chat</h2>
         <button onClick={join}>{state}</button>

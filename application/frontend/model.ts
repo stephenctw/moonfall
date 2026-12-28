@@ -41,6 +41,7 @@ export type Lobby = {
   initial: number;
 };
 export type Game = {
+  roster?: string[];
   capacity: number;
   discussion: number;
   vote_opens: number;
@@ -87,6 +88,7 @@ export type Game = {
     value: unknown;
   }[];
   result: {
+    orders?: MapText;
     timeout?: "round" | "turn";
     missing?: string;
     pending?: string[];
@@ -110,6 +112,7 @@ export type Game = {
   };
 };
 export type Command = {
+  roster?: string[];
   capacity?: number;
   discussion?: number;
   game: string;

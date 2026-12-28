@@ -4,12 +4,39 @@ export function lastWords(g) {
   if (g.eliminated_at === "vote") return [g.victim];
   return g.round === 1 ? g.fallen : [];
 }
-export function canSpeak(g, actor) {
+// The first two thirds of the initial discussion rotate in living seat order.
+// Runoffs and tables without a discussion window remain open.
+export function speaker(g, now = Math.floor(Date.now() / 1000)) {
+  if (
+    g.phase !== "vote" ||
+    !g.vote_opens ||
+    !g.discussion ||
+    g.revotes ||
+    !g.alive.length
+  )
+    return;
+  const start = g.vote_opens - g.discussion;
+  const seconds = Math.floor((2 * g.discussion) / (3 * g.alive.length));
+  if (!seconds) return;
+  const index = Math.floor(Math.max(0, now - start) / seconds);
+  if (index < g.alive.length)
+    return {
+      actor: g.alive[index],
+      until: start + (index + 1) * seconds,
+      next: g.alive[index + 1],
+    };
+}
+export function canSpeak(g, actor, now) {
   if (actor === g.moderator || !g.keys[actor] || g.phase === "closed")
     return false;
   if (!g.round) return true;
   if (g.phase === "check") return lastWords(g).includes(actor);
-  return g.phase === "vote" && g.alive.includes(actor);
+  const current = speaker(g, now);
+  return (
+    g.phase === "vote" &&
+    g.alive.includes(actor) &&
+    (!current || current.actor === actor)
+  );
 }
 export function canWhisper(g, actor, peer) {
   return (

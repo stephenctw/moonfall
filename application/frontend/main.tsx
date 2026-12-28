@@ -1,3 +1,4 @@
+import { funded, eligible, shortfall } from "../readiness";
 import { CartesiCredit } from "./CartesiCredit";
 import { History, remember, rememberSettled } from "./History";
 import { Guide } from "./Guide";
@@ -15,10 +16,14 @@ import {
   unit,
 } from "../../infrastructure/deployment/deployment";
 import React, { useEffect, useState } from "react";
+import { bestRoom, matchesReservation } from "../readiness";
+import { GasReturn } from "../../infrastructure/sessions/GasReturn";
 import { createRoot } from "react-dom/client";
 import { type Game, type Lobby } from "./model";
 import { connect, provider } from "../../infrastructure/wallet/client";
 import {
+  retireRoom,
+  discardPrepared,
   discardRoom,
   storedRooms,
 } from "../../infrastructure/sessions/signers";
@@ -69,8 +74,42 @@ function App({
     [page, turnPage] = useState(0),
     [history, historyPage] = useState(0),
     [mine, show] = useState(false);
-  const waiting = useWaiting(who);
   const watch = id === initial && query.get("watch") === "1";
+  const waiting = useWaiting(watch ? "" : who, g?.id === id ? id : "");
+  // Restore only the last active seat in this tab, with the same connected wallet.
+  const resumeKey = "moonfall-resume/" + app;
+  useEffect(() => {
+    if (!app || !provider || watch) return;
+    let live = true;
+    const saved = sessionStorage.getItem(resumeKey);
+    if (!saved) return;
+    const [owner, room] = saved.split("/");
+    void provider
+      .request({ method: "eth_accounts" })
+      .then(async (accounts) => {
+        if (
+          accounts[0]?.toLowerCase() !== owner ||
+          !room ||
+          (initial && room !== initial)
+        )
+          return;
+        const detail = await inspect(room);
+        if (live && detail.keys?.[owner] && detail.phase !== "closed") {
+          choose(owner);
+          open(room);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!app || !who || watch || !g || g.id !== id || !g.keys[who]) return;
+    if (g.phase !== "closed") sessionStorage.setItem(resumeKey, who + "/" + id);
+    else if (sessionStorage.getItem(resumeKey) === who + "/" + id)
+      sessionStorage.removeItem(resumeKey);
+  }, [who, id, g?.phase, g?.id, g?.keys[who]]);
   const profile = useProfile(id, !!g && g.id === id);
 
   const [aliases, setAliases] = useState<Record<string, string>>({});
@@ -98,12 +137,18 @@ function App({
     return () => clearInterval(tick);
   }, []);
   const offset = React.useRef(0);
+  const [disconnected, disconnect] = useState(!navigator.onLine);
   const [revision, update] = useState(0);
   useEffect(() => {
-    const refresh = () => update((v) => v + 1);
+    const refresh = () => {
+      disconnect(!navigator.onLine);
+      update((v) => v + 1);
+    };
+    window.addEventListener("offline", refresh);
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
     return () => {
+      window.removeEventListener("offline", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);
     };
@@ -159,7 +204,10 @@ function App({
             open("");
             return;
           }
-          if (detail?.phase === "closed") remember(detail, who);
+          if (detail?.phase === "closed") {
+            retireRoom(detail.id);
+            remember(detail, who);
+          }
           cached = detail;
           setGame(detail);
         }
@@ -189,9 +237,31 @@ function App({
     }
   }
   const reserved = waiting.rooms.find((r) => r.id === id);
+  const expected = waiting.terms.get(id + "/" + who);
+  const changed = !!(
+    app &&
+    g?.id === id &&
+    g.phase === "lobby" &&
+    !g.keys[who] &&
+    expected &&
+    !matchesReservation(expected, g)
+  );
   const account = who && lobby && who in lobby.balances ? lobby : undefined;
   const needsDeposit =
     !!app && !!who && (!account || credit(account, who) === 0n);
+  const registering =
+    g?.id === id
+      ? g.phase === "lobby" && !g.keys[who]
+        ? g
+        : undefined
+      : reserved;
+  const gap =
+    account &&
+    registering &&
+    !watch &&
+    (g?.id !== id || eligible(g.roster, who))
+      ? shortfall(credit(account, who), registering.stake)
+      : 0n;
   function unsafe(amount: number, size: number) {
     if (needsDeposit) return true;
     return (
@@ -201,7 +271,33 @@ function App({
         registration.unsafe(amount, size))
     );
   }
-  function reserveRoom(action: "create" | "join" | "leave") {
+  function quickMatch() {
+    return run(async () => {
+      const terms = { stake, fee, capacity, discussion };
+      const match = bestRoom(
+        waiting.rooms,
+        terms,
+        who,
+        Math.floor(Date.now() / 1000),
+      );
+      const target = match ?? {
+        ...terms,
+        revision: "new",
+        id: "quick-" + crypto.randomUUID().slice(0, 20),
+      };
+      await waiting.reserve(
+        match ? "join" : "create",
+        who,
+        target,
+        alias,
+        avatar,
+      );
+      open(target.id);
+    });
+  }
+  function reserveRoom(
+    action: "create" | "join" | "leave" | "ready" | "unready",
+  ) {
     return run(async () => {
       const terms =
         action === "create"
@@ -236,6 +332,38 @@ function App({
     return run(async () => {
       if (!who) throw Error("Connect MetaMask first");
       const game = start?.id ?? id;
+      if (
+        app &&
+        action === "join" &&
+        !expected &&
+        g?.roster?.length &&
+        !window.confirm(
+          [
+            "No saved room confirmation. Review the registered game before signing.",
+            game +
+              " · " +
+              g.stake +
+              " " +
+              unit +
+              " · " +
+              g.discussion +
+              "s discussion · fee estimate " +
+              g.fee,
+            ...g.roster,
+          ].join("\n"),
+        )
+      )
+        throw Error("Registration cancelled.");
+      if (action === "join" && changed)
+        throw Error("Registered terms differ from the confirmed reservation.");
+      if (
+        app &&
+        action === "create" &&
+        (!start ||
+          !expected ||
+          !matchesReservation(expected, { ...start, roster: start.players }))
+      )
+        throw Error("Confirm the latest roster first.");
       if (!/^[a-z0-9-]{1,32}$/.test(game))
         throw Error("Use 1–32 letters, numbers or hyphens");
       const debit = start?.stake ?? (action === "join" ? g?.stake || 0 : 0);
@@ -253,7 +381,14 @@ function App({
           throw Error("All reservations are required");
         await registration.verifyMargin(debit, start?.capacity ?? g?.capacity);
         if (start) {
-          const view = await inspect("", undefined, { room: game });
+          const view = await inspect("", undefined, {
+            room: game,
+            wallets: start.players,
+          });
+          if (app && !start.players.every((p) => funded(view, p, debit)))
+            throw Error(
+              "Waiting for every reserved wallet to fund its L2 balance.",
+            );
           if (view.exists) throw Error("This room name is already in use");
           await waiting.reserve("begin", who, start);
         }
@@ -275,6 +410,9 @@ function App({
           game,
           action,
           stake: debit,
+          roster:
+            start?.players ??
+            (action === "join" && g?.roster?.length ? g.roster : undefined),
           capacity: start?.capacity ?? g?.capacity,
           discussion: start?.discussion ?? g?.discussion,
           fee: start?.fee ?? (action === "join" ? g!.fee : 0),
@@ -289,6 +427,8 @@ function App({
         open(game);
         edit("");
       }
+    }).finally(() => {
+      if (optIn) discardPrepared(start?.id ?? id, who);
     });
   }
   useEffect(() => {
@@ -400,7 +540,24 @@ function App({
           {offline && <span>Last known balance</span>}
         </div>
       )}
-      {needsDeposit && account && !g?.keys[who] && (
+      {app && registering && account && gap > 0n && (
+        <article>
+          <strong>
+            This seat requires {registering.stake} {unit}. You have{" "}
+            {formatEther(credit(account, who))} available.
+          </strong>
+          <button
+            onClick={() =>
+              window.dispatchEvent(
+                new CustomEvent("moonfall-topup", { detail: formatEther(gap) }),
+              )
+            }
+          >
+            Deposit {formatEther(gap)} more {unit}
+          </button>
+        </article>
+      )}
+      {gap === 0n && needsDeposit && account && !g?.keys[who] && (
         <p>
           Deposit CTSI from L1 through the Portal before registering.
           Reservations remain free.
@@ -422,7 +579,13 @@ function App({
           Waiting room relay offline. Existing matches remain playable.
         </p>
       )}
-      {offline && <aside role="alert">Refreshing game state… {offline}</aside>}
+      {(disconnected || offline) && (
+        <aside className="lost-link" role="alert">
+          Connection interrupted. Deadlines keep running. Reconnecting…{" "}
+          {offline}
+          <button onClick={() => update((v) => v + 1)}>Refresh now</button>
+        </aside>
+      )}
       {lobby && lobby.turns.length > 1 && (
         <details>
           <summary>Pending actions · {lobby.turns.length}</summary>
@@ -436,6 +599,7 @@ function App({
       {app && who && !id && (
         <History key={"history-" + who} who={who} open={open} />
       )}
+      {app && who && <GasReturn key={who} who={who} busy={busy} />}
       {app && who && <Transactions who={who} />}
       {app && who && lobby && who in lobby.balances && (
         <Funds key={who} {...{ who, lobby, busy, run, history, historyPage }} />
@@ -478,6 +642,39 @@ function App({
             <Guide pack={(g?.capacity ?? reserved?.capacity) === 9} />
           </div>
           <Invite key={id} id={id} />
+          {app && g?.id === id && g.moderator && g.phase !== "closed" && (
+            <p>
+              Moderator ·{" "}
+              {!waiting.live
+                ? "Checking relay…"
+                : waiting.live.present.includes(g.moderator)
+                  ? "Connected"
+                  : "No recent heartbeat"}{" "}
+              ·{" "}
+              {g.pending.includes(g.moderator)
+                ? "Action due"
+                : "Waiting for players"}
+              {!watch &&
+                who === g.moderator &&
+                waiting.live &&
+                !waiting.live.present.includes(who) && (
+                  <button
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() =>
+                      run(() =>
+                        waiting.reserve("online", who, {
+                          ...g,
+                          revision: "new",
+                        }),
+                      )
+                    }
+                  >
+                    Confirm presence with wallet
+                  </button>
+                )}
+            </p>
+          )}
           {app &&
             !watch &&
             g?.id === id &&
@@ -487,10 +684,43 @@ function App({
               <details>
                 <summary>Rematch with friends</summary>
                 <p>
-                  Reserve a new room for the same wallets. On-chain registration
-                  remains public. Share the new invite with your table. Everyone
+                  Vote off-chain for 30 minutes. Voting does not lock tokens.
+                  Creating a rematch invites the same wallets. Everyone
                   registers again and roles are redrawn.
                 </p>
+                <p>
+                  {
+                    Object.keys(g.keys).filter(
+                      (p) => waiting.live?.votes[p] === "yes",
+                    ).length
+                  }
+                  /{g.capacity} want another game ·{" "}
+                  {
+                    Object.keys(g.keys).filter(
+                      (p) => waiting.live?.votes[p] === "no",
+                    ).length
+                  }{" "}
+                  finished · Your vote {waiting.live?.votes[who] ?? "pending"}
+                </p>
+                <div className="bar">
+                  {(["again", "done"] as const).map((action) => (
+                    <button
+                      key={action}
+                      disabled={busy || !waiting.online}
+                      onClick={() =>
+                        run(() =>
+                          waiting.reserve(action, who, {
+                            ...g,
+                            revision: "new",
+                            invited: Object.keys(g.keys),
+                          }),
+                        )
+                      }
+                    >
+                      {action === "again" ? "Play again" : "Done for now"}
+                    </button>
+                  ))}
+                </div>
                 {nameField}
                 <button
                   disabled={busy || !waiting.online}
@@ -520,6 +750,12 @@ function App({
                 </button>
               </details>
             )}
+          {changed && (
+            <aside role="alert">
+              Registration blocked. This roster, stake, fee or discussion time
+              differs from your confirmed reservation.
+            </aside>
+          )}
           <PlayerNames.Provider
             value={
               reserved?.names ?? profile?.names ?? waiting.rosters.get(id) ?? {}
@@ -527,8 +763,13 @@ function App({
           >
             {g?.id === id ? (
               <Table
+                rate={settings.rate}
                 key={id + who}
-                blocked={unsafe(g.stake, g.capacity)}
+                blocked={
+                  changed ||
+                  !eligible(g.roster, who) ||
+                  unsafe(g.stake, g.capacity)
+                }
                 withdrawal={watch ? undefined : lobby?.withdrawals[who]?.[0]}
                 avatars={reserved?.avatars ?? profile?.avatars}
                 watch={watch}
@@ -570,6 +811,49 @@ function App({
             <p>Classic has one wolf. Pack has two.</p>
             <Guide demo={!!playDevnet} />
           </section>
+          {app && (
+            <details className="journey">
+              <summary>
+                First game ·{" "}
+                {!who
+                  ? "Connect a wallet"
+                  : needsDeposit
+                    ? "Fund your seat"
+                    : "Choose a room"}
+              </summary>
+              <ol>
+                <li>
+                  Get {unit} and gas on{" "}
+                  {remote
+                    ? realFunds
+                      ? "Ethereum mainnet"
+                      : "Sepolia"
+                    : "local Anvil"}
+                  . {playDevnet ? "Bot modes use shared Anvil wallets." : ""}
+                </li>
+                <li>
+                  Use Deposit / withdraw to approve the exact amount, then
+                  deposit through the Portal. Wait for L2 credit.
+                </li>
+                <li>
+                  Reserve a seat, check the roster and register once everyone is
+                  funded. Save a seat backup.
+                </li>
+                <li>
+                  Play with this tab open. Turn alerts can notify you at the
+                  start and at 30 and 10 seconds remaining.
+                </li>
+                <li>
+                  Review revealed roles, orders and earnings after audit. Follow
+                  Blockchain activity for Dave finality.
+                </li>
+                <li>
+                  Reuse your L2 balance or request a withdrawal. Claim the
+                  voucher when the proof is ready.
+                </li>
+              </ol>
+            </details>
+          )}
           {menu}
           <div className="layout lobby">
             <section>
@@ -732,6 +1016,7 @@ function App({
               settings={settings}
               nameField={nameField}
               disabled={!who || !waiting.online || busy}
+              quick={() => void quickMatch()}
               create={() => void reserveRoom("create")}
             />
           </div>

@@ -149,6 +149,25 @@ export function Guide({
             ×
           </button>
         </div>
+        <details>
+          <summary>Funding, signing and returning to a game</summary>
+          <p>
+            Reserve for free. Deposit through the Portal and wait for your L2
+            credit. Everyone needs enough available CTSI before registration.
+            Each wallet registers separately.
+          </p>
+          <p>
+            Manual signing is the default. Optional auto-sign lasts one game.
+            Anvil supplies test gas locally. On public networks, save the new
+            gas wallet backup privately and fund that address yourself. Never
+            enter your main wallet’s recovery phrase.
+          </p>
+          <p>
+            Reloading switches to manual signing. Return in the same tab with
+            the same account. Keep an encrypted seat backup for another device.
+            Deadlines continue while offline.
+          </p>
+        </details>
         <div className="guide-switch">
           <button aria-pressed={!expanded} onClick={() => show(false)}>
             Overview

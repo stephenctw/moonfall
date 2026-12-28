@@ -60,7 +60,7 @@ export function Village({
   const voting = g.phase === "vote";
   const votes = Object.values(g.votes);
   return (
-    <section className="village">
+    <section id="village" className="village">
       <div className="bar">
         <h2>
           <Icon id="people" /> The village

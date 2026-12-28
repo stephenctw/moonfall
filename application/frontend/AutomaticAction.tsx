@@ -26,6 +26,24 @@ export function AutomaticAction({
     "ready" | "requesting" | "pending" | "retry"
   >("ready");
   async function submit() {
+    const automatic = state === "ready";
+    async function run() {
+      if (automatic && localStorage.getItem(key)) {
+        change("retry");
+        return;
+      }
+      await send();
+    }
+    if (!navigator.locks) return run();
+    await navigator.locks.request(key, { ifAvailable: true }, async (lock) => {
+      if (!lock) {
+        change("retry");
+        return;
+      }
+      await run();
+    });
+  }
+  async function send() {
     if (busy || state === "requesting" || state === "pending") return;
     change("requesting");
     localStorage.setItem(key, "requested");

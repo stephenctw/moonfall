@@ -8,6 +8,8 @@ import { WebSocket } from "ws";
 export function waitingRelay(app, registered, save = () => {}) {
   const rooms = new Map(),
     clients = new Set();
+  // A heartbeat is valid only on a socket that proved ownership of that wallet.
+  const decisions = new Map();
   function broadcast() {
     const message = JSON.stringify({ rooms: [...rooms.values()] });
     for (const peer of clients) {
@@ -31,6 +33,7 @@ export function waitingRelay(app, registered, save = () => {}) {
         delete room.avatars[p];
       }
     room.players = live;
+    room.ready = [];
     room.revision = randomUUID();
     if (!live.length) rooms.delete(room.id);
     return true;
@@ -55,6 +58,7 @@ export function waitingRelay(app, registered, save = () => {}) {
           changed = true;
         } else if (r.starting <= now()) {
           r.starting = 0;
+          r.ready = [];
           dropOffline(r);
           changed = true;
         }
@@ -75,6 +79,7 @@ export function waitingRelay(app, registered, save = () => {}) {
         if (!room.starting && dropOffline(room)) changed = true;
       if (changed) broadcast();
     });
+    const verified = new Set();
     let alive = true;
     socket.on("pong", () => {
       alive = true;
@@ -115,8 +120,34 @@ export function waitingRelay(app, registered, save = () => {}) {
           avatar = "",
           invited = [],
         } = JSON.parse(data.toString());
+        if (action === "pulse") {
+          if (!/^[a-z0-9-]{1,32}$/.test(id)) return;
+          if (verified.has(who)) socket.seat = { id, who, time: now() };
+          const present = [...clients]
+            .filter((c) => c.seat?.id === id && c.seat.time > now() - 25)
+            .map((c) => c.seat.who);
+          const votes = decisions.get(id);
+          socket.send(
+            JSON.stringify({
+              pulse: id,
+              present,
+              votes: votes?.expires > now() ? votes.values : {},
+            }),
+          );
+          return;
+        }
         if (
-          !["create", "join", "leave", "begin"].includes(action) ||
+          ![
+            "create",
+            "join",
+            "leave",
+            "begin",
+            "ready",
+            "unready",
+            "online",
+            "again",
+            "done",
+          ].includes(action) ||
           typeof id !== "string" ||
           !/^[a-z0-9-]{1,32}$/.test(id) ||
           typeof who !== "string" ||
@@ -153,10 +184,29 @@ export function waitingRelay(app, registered, save = () => {}) {
         ].join(" / ");
         if (
           app &&
-          reserving &&
+          (reserving || ["online", "again", "done"].includes(action)) &&
           !(await verifyMessage({ address: who, message, signature }))
         )
           throw Error();
+        if (reserving || ["online", "again", "done"].includes(action)) {
+          if (verified.size >= 16)
+            verified.delete(verified.values().next().value);
+          verified.add(who);
+        }
+        if (action === "online") return reply();
+        if (action === "again" || action === "done") {
+          if (invited.length !== capacity || !invited.includes(who))
+            throw Error();
+          const poll = decisions.get(id);
+          const values = poll?.expires > now() ? poll.values : {};
+          if (!values[who] && Object.keys(values).length >= capacity * 2)
+            throw Error();
+          values[who] = action === "again" ? "yes" : "no";
+          decisions.set(id, { values, expires: now() + 1800 });
+          if (decisions.size > 200)
+            decisions.delete(decisions.keys().next().value);
+          return reply();
+        }
         if (action === "create" && (await registered(id))) throw Error();
         if (socket.readyState !== WebSocket.OPEN) return;
         const r = rooms.get(id);
@@ -175,6 +225,7 @@ export function waitingRelay(app, registered, save = () => {}) {
             stake,
             fee,
             expires: now() + 1800,
+            ready: [],
             starting: 0,
             revision: randomUUID(),
           });
@@ -192,7 +243,16 @@ export function waitingRelay(app, registered, save = () => {}) {
             fee !== r.fee
           )
             throw Error();
+          if (action === "ready" || action === "unready") {
+            if (r.players.length !== r.capacity || !r.players.includes(who))
+              throw Error();
+            r.ready = r.ready.filter((p) => p !== who);
+            if (action === "ready") r.ready.push(who);
+            broadcast();
+            return reply();
+          }
           if (action === "join") {
+            r.ready = [];
             if (r.players.includes(who) || r.players.length >= r.capacity)
               throw Error();
             if (nickname) {
@@ -205,6 +265,7 @@ export function waitingRelay(app, registered, save = () => {}) {
             owners.get(r).set(who, socket);
           } else if (action === "leave") {
             if (!r.players.includes(who)) throw Error();
+            r.ready = [];
             owners.get(r).delete(who);
             delete r.names[who];
             delete r.avatars[who];
@@ -213,6 +274,7 @@ export function waitingRelay(app, registered, save = () => {}) {
           } else {
             if (
               r.players.length !== r.capacity ||
+              (app && !r.players.every((p) => r.ready.includes(p))) ||
               who !== r.players[0] ||
               r.players.some(
                 (p) => owners.get(r).get(p)?.readyState !== WebSocket.OPEN,

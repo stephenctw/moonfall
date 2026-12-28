@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { formatEther, parseAbi, toHex } from "viem";
-import { app, nodeUrl } from "../../infrastructure/deployment/deployment";
+import {
+  app,
+  nodeUrl,
+  chain as network,
+} from "../../infrastructure/deployment/deployment";
 import { rpc } from "../../infrastructure/wallet/client";
 import { inputEvent } from "../../infrastructure/wallet/transactions";
 import type { Game, Lobby } from "./model";
@@ -121,6 +125,15 @@ export function Pipeline({
             <>
               <br />
               <code>{data.hash}</code>
+              {network.blockExplorers?.default && (
+                <a
+                  href={network.blockExplorers.default.url + "/tx/" + data.hash}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View on Etherscan
+                </a>
+              )}
               <br />
               {data.gas} ETH gas
             </>

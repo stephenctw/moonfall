@@ -21,6 +21,15 @@ export function Alerts({
     },
     [],
   );
+  useEffect(() => {
+    if (!enabled || !("AudioContext" in window)) return;
+    const resume = () => {
+      context.current ??= new AudioContext();
+      void context.current.resume();
+    };
+    window.addEventListener("pointerdown", resume, { once: true });
+    return () => window.removeEventListener("pointerdown", resume);
+  }, [enabled]);
   function toggle() {
     if (!enabled) {
       if ("AudioContext" in window) {

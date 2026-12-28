@@ -1,4 +1,6 @@
+import { speaker } from "../../infrastructure/networking/speech.mjs";
 import { StakePreview } from "./StakePreview";
+import { Earnings } from "./Earnings";
 import { Replay } from "./Review";
 import { Village, Icon } from "./Village";
 import { app, unit } from "../../infrastructure/deployment/deployment";
@@ -28,6 +30,7 @@ const titles: Record<string, string> = {
   closed: "Match archive",
 };
 export function Table({
+  rate,
   reserve,
   avatars,
   watch,
@@ -39,6 +42,7 @@ export function Table({
   play,
   busy,
 }: {
+  rate: number;
   reserve: number;
   avatars?: Record<string, string>;
   watch: boolean;
@@ -62,6 +66,7 @@ export function Table({
   const target = choice.turn === g.turn ? choice.player : "";
   const pick = (player: string) => choose({ turn: g.turn, player });
   const [keyVersion, reload] = useState(0);
+  const floor = speaker(g);
   const cost = app ? Math.max(reserve, g.fee) : g.fee;
   const remaining = g.deadline - now;
   const inGrace = now >= g.due && remaining > 0;
@@ -113,6 +118,61 @@ export function Table({
   return (
     <>
       <Scene g={g} />
+      {!closed && (
+        <nav className="table-nav" aria-label="Table shortcuts">
+          <a href="#village">Village</a>
+          <a href="#turn-controls">{member ? "My turn" : "Table"}</a>
+          {member && <a href="#chat">Chat</a>}
+          <a href="#match-history">Replay</a>
+        </nav>
+      )}
+      {watch && !closed && (
+        <section className="journey">
+          <h2>Live spectator view</h2>
+          <p>
+            {g.alive.length} alive · {Object.keys(g.votes).length} public votes
+            · Round {g.round}
+          </p>
+          {g.phase === "vote" &&
+            Object.entries(g.votes).map(([p, v]) => (
+              <div key={p}>
+                {name(p)} → {name(v)}
+              </div>
+            ))}
+          <p aria-live="polite">
+            {g.history
+              .filter(
+                (e) =>
+                  e.action === "kill" || e.action === "vote" || e.eliminated,
+              )
+              .slice(-4)
+              .map((e) =>
+                e.eliminated
+                  ? "Voted out · " + name(e.eliminated)
+                  : e.action === "vote"
+                    ? name(e.actor) + " voted for " + name(String(e.value))
+                    : "Moderator delivered a report",
+              )
+              .join(" • ")}
+          </p>
+          {!!g.fallen.length && <p>Fallen · {g.fallen.map(name).join(", ")}</p>}
+        </section>
+      )}
+      {g.phase === "vote" && g.vote_opens > now && (
+        <p className="journey" role="status">
+          {floor ? (
+            <>
+              {floor.actor === who
+                ? "Your speaking turn"
+                : name(floor.actor) + " has the floor"}{" "}
+              · {Math.max(0, floor.until - Math.floor(Date.now() / 1000))}s ·
+              Next up {floor.next ? name(floor.next) : "open discussion"}
+            </>
+          ) : (
+            "Open discussion · All living players may speak"
+          )}
+        </p>
+      )}
       <div className={"phase " + g.phase}>
         <small>
           <Icon id={g.phase === "vote" ? "sun" : "moon"} /> {g.id} / Round{" "}
@@ -185,7 +245,8 @@ export function Table({
 
       {g.phase === "lobby" && !member && blocked && (
         <aside>
-          Registration paused. Check available funds, gas margin and node sync.
+          Registration paused. Check your reserved wallet, available funds, fee
+          margin and node sync.
         </aside>
       )}
       {g.phase === "lobby" && fees}
@@ -336,6 +397,7 @@ export function Table({
       {closed && (
         <article className="replay">
           <h2>Settlement</h2>
+          {member && <Earnings {...{ g, who, rate }} />}
           <p>
             {g.result.timeout
               ? (g.result.timeout === "round"

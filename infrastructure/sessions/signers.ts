@@ -1,7 +1,7 @@
-import { createTestClient, http, type PrivateKeyAccount } from "viem";
+import { createTestClient, http, type LocalAccount } from "viem";
 import { app, chain, rpcUrl, remote } from "../deployment/deployment";
 // Keys are held only in this tab. The guest also checks room, owner and action.
-const signers = new Map<string, PrivateKeyAccount>();
+const signers = new Map<string, LocalAccount>();
 const scope = (game: string, actor: string) => [app, game, actor].join("/");
 export function sessionFor(
   g: { id: string; sessions?: Record<string, string> },
@@ -38,8 +38,35 @@ export function discardRoom(id: string) {
       localStorage.removeItem(key);
   }
 }
-export async function freshSigner() {
-  if (remote) throw Error("Use manual signing on public networks");
+// This tab can return unused gas even after registration fails or a session is revoked.
+type GasSeat = { room: string; who: string; signer: LocalAccount };
+const gasSeats = new Map<string, GasSeat>();
+export function keepGasSeat(room: string, who: string, signer: LocalAccount) {
+  if (remote) gasSeats.set(signer.address, { room, who, signer });
+}
+export function refundable(who: string) {
+  return [...gasSeats.values()].filter(
+    (r) => r.who === who && signers.get(scope(r.room, who)) !== r.signer,
+  );
+}
+export function forgetGas(address: string) {
+  gasSeats.delete(address);
+}
+const prepared = new Map<string, LocalAccount>();
+export function discardPrepared(room: string, who: string) {
+  prepared.delete(scope(room, who));
+}
+export function preparePublic(room: string, who: string, signer: LocalAccount) {
+  keepGasSeat(room, who, signer);
+  prepared.set(scope(room, who), signer);
+}
+export async function freshSigner(room: string, who: string) {
+  if (remote) {
+    const signer = prepared.get(scope(room, who));
+    prepared.delete(scope(room, who));
+    if (!signer) throw Error("Prepare a funded session for this game first.");
+    return signer;
+  }
   const { generatePrivateKey, privateKeyToAccount } =
     await import("viem/accounts");
   const signer = privateKeyToAccount(generatePrivateKey());
@@ -53,13 +80,17 @@ export async function freshSigner() {
   return signer;
 }
 
+export function retireRoom(id: string) {
+  for (const key of signers.keys())
+    if (key.split("/")[1] === id) signers.delete(key);
+}
 export function revokeSigner(room: string, actor: string) {
   signers.delete(scope(room, actor));
 }
 export function rememberSigner(
   room: string,
   actor: string,
-  signer: PrivateKeyAccount,
+  signer: LocalAccount,
 ) {
   signers.set(scope(room, actor), signer);
 }

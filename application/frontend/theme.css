@@ -1363,3 +1363,133 @@ main:has(.l2-strip) .deadline:is(.active, .warning, .urgent, .critical) {
     font-size: 13px;
   }
 }
+
+.journey,
+.activity {
+  border: 1px solid #365066;
+  border-radius: 15px;
+  padding: 16px 20px;
+  background: #12202f;
+  margin: 16px 0;
+  overflow-wrap: anywhere;
+}
+.journey li {
+  margin: 9px 0;
+  line-height: 1.45;
+}
+.activity summary,
+.journey summary {
+  font-weight: 650;
+  color: #8ee6d5;
+  cursor: pointer;
+}
+.role-chip {
+  display: inline-block;
+  padding: 7px 12px;
+  margin: 0 6px 8px 0;
+  border: 1px solid #41546c;
+  border-radius: 16px;
+  color: #ffd598;
+}
+dialog code {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: #101823;
+}
+
+.lost-link {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  background: #622930;
+  color: #fff;
+  padding: 12px;
+  border: 2px solid #ffab82;
+}
+.table-nav {
+  display: none;
+}
+.audit-trail {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: stage;
+}
+.audit-trail li {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border-left: 3px solid #586779;
+  padding: 0.6rem;
+  background: #142030;
+  border-radius: 0.5rem;
+}
+.audit-trail li::before {
+  counter-increment: stage;
+  content: counter(stage);
+  font-weight: bold;
+  color: #ffd28e;
+}
+.audit-trail li.current {
+  border-color: #fac477;
+  background: #342a21;
+}
+@media (max-width: 740px) {
+  main:has(.table-nav) {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .table-nav {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 20;
+    gap: 4px;
+    background: #0e1522;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border-top: 1px solid #374557;
+  }
+  .table-nav a {
+    flex: 1;
+    text-align: center;
+    padding: 14px 0;
+    color: #ffda9f;
+    background: #202b3b;
+    text-decoration: none;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  #chat,
+  #turn-controls,
+  #village,
+  #match-history {
+    scroll-margin-top: 10rem;
+    scroll-margin-bottom: 6rem;
+  }
+  .play button,
+  .play input,
+  .play select,
+  .review button {
+    min-height: 44px;
+  }
+  .play select,
+  .chat input,
+  .create input,
+  .create select {
+    font-size: 16px;
+    min-width: 0;
+  }
+  .chat form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .audit-trail li,
+  .journey,
+  code {
+    overflow-wrap: anywhere;
+  }
+}

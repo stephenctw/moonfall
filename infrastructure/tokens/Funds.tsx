@@ -1,4 +1,4 @@
-import { record, mined } from "../wallet/transactions";
+import { track, inFlight } from "../wallet/transactions";
 import { useEffect, useState } from "react";
 import {
   encodeFunctionData,
@@ -67,10 +67,7 @@ async function submit(account: Address, to: Address, data: Hex) {
             : "Claim",
     stage: "Submitted",
   };
-  record(tx);
-  const receipt = await rpc.waitForTransactionReceipt({ hash });
-  mined(tx, receipt);
-  if (receipt.status !== "success") throw Error("Token transaction reverted");
+  await track(tx);
 }
 
 async function check() {
@@ -103,7 +100,11 @@ async function check() {
     throw Error("Unexpected token");
 }
 
-async function claim(owner: Address, record: Withdrawal) {
+export async function claim(
+  owner: Address,
+  record: Withdrawal,
+  preview = false,
+) {
   await check();
   const index = BigInt(record.output);
   if (
@@ -160,6 +161,7 @@ async function claim(owner: Address, record: Withdrawal) {
     functionName: "executeOutput",
     args,
   });
+  if (preview) return "Ready to claim";
   await submit(
     owner,
     app!,
@@ -168,6 +170,41 @@ async function claim(owner: Address, record: Withdrawal) {
   return "Claimed";
 }
 
+function VoucherProgress({
+  owner,
+  item,
+}: {
+  owner: Address;
+  item: Withdrawal;
+}) {
+  const [text, display] = useState("Checking finality…");
+  useEffect(() => {
+    let active = true,
+      timer: number;
+    async function refresh() {
+      let state;
+      try {
+        state = await claim(owner, item, true);
+      } catch {
+        state = "Proof unavailable. Check again later.";
+      }
+      if (!active) return;
+      display(state);
+      if (state !== "Already claimed")
+        timer = window.setTimeout(refresh, 30000);
+    }
+    void refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [owner, item.output]);
+  return (
+    <p>
+      Voucher #{item.output} · {text === "Already claimed" ? "Executed" : text}
+    </p>
+  );
+}
 export function credit(lobby: Lobby, who: string) {
   return (
     BigInt(lobby.balances[who] ?? 0) * 10n ** 18n +
@@ -237,6 +274,18 @@ export function Funds({
   const requested = /^\d{1,16}(\.\d{1,18})?$/.test(amount)
     ? parseEther(amount)
     : 0n;
+  useEffect(() => {
+    function fill(event: Event) {
+      const panel = document.querySelector<HTMLDetailsElement>("#portal");
+      if (!panel) return;
+      edit((event as CustomEvent<string>).detail);
+      show("");
+      panel.open = true;
+      panel.scrollIntoView({ block: "center" });
+    }
+    window.addEventListener("moonfall-topup", fill);
+    return () => window.removeEventListener("moonfall-topup", fill);
+  }, []);
   const approved = requested > 0n && l1?.allowance === requested;
   const locked = lobby.locked;
   const deployer = lobby.assets?.operator === who;
@@ -246,6 +295,10 @@ export function Funds({
       show("");
       if (requested <= 0n) throw Error("Enter a positive CTSI amount");
       const value = requested;
+      if (inFlight(who, deposit ? "Deposit" : "Withdrawal"))
+        throw Error(
+          "A transfer is awaiting Cartesi. Check Wallet activity before submitting another.",
+        );
       await check();
       if (deposit) {
         const latest = await l1Funds(owner);
@@ -390,6 +443,9 @@ export function Funds({
               Older
             </button>
           </div>
+        )}
+        {open && withdrawals[0] && (
+          <VoucherProgress owner={owner} item={withdrawals[0]} />
         )}
         {withdrawals.map((record) => (
           <button

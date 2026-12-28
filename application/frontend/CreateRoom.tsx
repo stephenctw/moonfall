@@ -44,11 +44,13 @@ export function CreateRoom({
   settings,
   nameField,
   disabled,
+  quick,
   create,
 }: {
   settings: ReturnType<typeof useRoomSettings>;
   nameField: ReactNode;
   disabled: boolean;
+  quick: () => void;
   create: () => void;
 }) {
   const {
@@ -154,9 +156,28 @@ export function CreateRoom({
           )}
         </>
       )}
+      {discussion > 0 && (
+        <p>
+          Living players speak in seat order for the first part of discussion.
+          The remaining time is open to everyone alive. Choose 60 seconds for
+          longer turns.
+        </p>
+      )}
       <p>
         Reserve seats off-chain. No gas or stake until all are ready and
         registration begins.
+      </p>
+      <button
+        className="quiet"
+        disabled={disabled || !!unavailable}
+        onClick={quick}
+      >
+        Quick match
+      </button>
+      <p>
+        Join the fullest public table with these seats, stake, fee and
+        discussion time, or open a new one. Registration still needs your
+        approval.
       </p>
       <button disabled={disabled || !room || !!unavailable} onClick={create}>
         Create room

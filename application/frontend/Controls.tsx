@@ -128,9 +128,20 @@ export function Controls({
     ) : (
       <p>Closing expired room…</p>
     );
+  if (
+    g.phase === "lobby" &&
+    !member &&
+    g.roster?.length &&
+    !g.roster.includes(who)
+  )
+    return <p>Registration is restricted to the reserved wallets.</p>;
   if (g.phase === "lobby" && !member)
     return (
       <Enrollment
+        key={g.id + "/" + who}
+        room={g.id}
+        who={who}
+        capacity={g.capacity}
         stake={g.stake}
         disabled={busy || blocked}
         submit={(enabled, password) =>

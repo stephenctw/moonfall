@@ -7,14 +7,19 @@ import { waitingRelay } from "../../infrastructure/networking/waiting.mjs";
 function setup(t, registered = async (id) => id === "used") {
   const app = "0x" + "AB".repeat(20);
   const connect = waitingRelay(app, registered);
+  const peers = new Map();
   return () => {
     const account = privateKeyToAccount(generatePrivateKey());
     const who = account.address.toLowerCase();
     const peer = new EventEmitter();
-    let nonce, rooms, error;
+    let nonce, rooms, error, pulse;
     peer.readyState = 1;
     peer.send = (raw) => {
       const data = JSON.parse(raw);
+      if (data.pulse) {
+        pulse = data;
+        return;
+      }
       rooms = data.rooms;
       if (data.nonce) {
         nonce = data.nonce;
@@ -29,10 +34,15 @@ function setup(t, registered = async (id) => id === "used") {
     peer.terminate = close;
     t.after(close);
     connect(peer);
-    return {
+    const api = {
       who,
       close,
       room: () => rooms[0],
+      pulse: () => pulse,
+      async readyAll(terms = {}) {
+        for (const p of rooms[0].players)
+          assert.ok(await peers.get(p).send("ready", terms));
+      },
       async send(action, overrides = {}) {
         const revision = rooms[0]?.revision ?? "new";
         const req = {
@@ -45,7 +55,7 @@ function setup(t, registered = async (id) => id === "used") {
           revision,
           ...overrides,
         };
-        if (["create", "join"].includes(action)) {
+        if (["create", "join", "again", "done", "online"].includes(action)) {
           req.signature = await account.signMessage({
             message: [
               "Moonfall waiting room only",
@@ -69,6 +79,8 @@ function setup(t, registered = async (id) => id === "used") {
         return !error;
       },
     };
+    peers.set(who, api);
+    return api;
   };
 }
 
@@ -100,6 +112,8 @@ test("only the connected leader can freeze six seats, with no further signature"
   for (let i = 0; i < 5; i++) assert.ok(await connect().send("join"));
   assert.equal(await other.send("join"), false);
   assert.equal(await other.send("begin", { who: leader.who }), false);
+  assert.equal(await leader.send("begin"), false);
+  await leader.readyAll();
   assert.ok(await leader.send("begin"));
   assert.ok(other.room().starting);
   assert.equal(await leader.send("leave"), false);
@@ -185,6 +199,8 @@ for (const accepted of [true, false]) {
       assert.ok(await leader.send("create"));
       for (let i = 0; i < 5; i++) assert.ok(await connect().send("join"));
       const observer = connect();
+      assert.equal(await leader.send("begin"), false);
+      await leader.readyAll();
       assert.ok(await leader.send("begin"));
       leader.close();
       assert.equal(observer.room().players.length, 6);
@@ -241,6 +257,7 @@ test("a Pack reservation binds the size, discussion and avatar", async (t) => {
   assert.equal(host.room().avatars[guest.who], "🌲");
   for (let i = 2; i < 9; i++) assert.ok(await connect().send("join", terms));
   assert.equal(await connect().send("join", terms), false);
+  await host.readyAll(terms);
   assert.ok(await host.send("begin", terms));
 });
 
@@ -255,6 +272,7 @@ test("rematch requires fresh reservations from the invited wallets", async (t) =
   assert.equal(await friends[0].send("begin", { invited }), false);
   for (const friend of friends.slice(1))
     assert.ok(await friend.send("join", { invited }));
+  await friends[0].readyAll({ invited });
   assert.ok(await friends[0].send("begin", { invited }));
 });
 
@@ -279,7 +297,45 @@ test("nine paid reservations bind the stake, fee and capacity before registratio
     assert.equal(await guest.send("join", { ...terms, ...altered }), false);
   assert.ok(await guest.send("join", terms));
   for (let i = 2; i < 9; i++) assert.ok(await connect().send("join", terms));
+  await host.readyAll(terms);
   assert.ok(await host.send("begin", terms));
   assert.equal(host.room().stake, 2500);
   assert.equal(host.room().players.length, 9);
+});
+
+test("heartbeat requires authenticated presence and a wallet may change its rematch vote", async (t) => {
+  const connect = setup(t);
+  const table = Array.from({ length: 6 }, connect),
+    [mod, guest] = table;
+  const invited = table.map((p) => p.who);
+  await guest.send("pulse", { who: mod.who });
+  assert.deepEqual(guest.pulse().present, []);
+  assert.ok(await mod.send("online"));
+  await mod.send("pulse");
+  await guest.send("pulse");
+  assert.deepEqual(guest.pulse().present, [mod.who]);
+  assert.ok(await mod.send("again", { invited }));
+  await guest.send("pulse");
+  assert.equal(guest.pulse().votes[mod.who], "yes");
+  assert.equal(await guest.send("done", { who: mod.who, invited }), false);
+  assert.ok(await mod.send("done", { invited }));
+  mod.close();
+  await guest.send("pulse");
+  assert.equal(guest.pulse().votes[mod.who], "no");
+  assert.deepEqual(guest.pulse().present, []);
+});
+
+test("a socket cannot impersonate readiness and roster changes clear all votes", async (t) => {
+  const connect = setup(t);
+  const [lead, ...others] = Array.from({ length: 6 }, () => connect());
+  await lead.send("create");
+  for (const guest of others) await guest.send("join");
+  assert.equal(await lead.send("ready", { who: others[1].who }), false);
+  await lead.readyAll();
+  assert.equal(await lead.send("unready"), true);
+  assert.equal(await lead.send("begin"), false);
+  await others[0].send("leave");
+  assert.deepEqual(lead.room().ready, []);
+  await connect().send("join");
+  assert.equal(await lead.send("begin"), false);
 });

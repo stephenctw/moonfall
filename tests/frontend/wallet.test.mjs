@@ -161,16 +161,17 @@ test("unrelated transaction hashes and indexes cannot mark a vote accepted", asy
   assert.deepEqual(wallet.entries(), [pending]);
 });
 
-test("wallet history survives malformed storage and keeps only 40 recent transactions", () => {
+test("wallet history survives malformed storage and keeps pending transactions beyond 40 recent receipts", () => {
   for (const text of ["{", "null", "{}", "[null]", '[{"stage":"Accepted"}]']) {
     localStorage.setItem("moonfall-tx/" + app, text);
     assert.deepEqual(wallet.entries(), []);
   }
   localStorage.setItem("moonfall-tx/" + app, JSON.stringify([null, tx, 42]));
   assert.deepEqual(wallet.entries(), [tx]);
-  for (let i = 0; i < 50; i++) wallet.record({ ...tx, hash: String(i) });
-  assert.equal(wallet.entries().length, 40);
-  assert.equal(wallet.entries().at(-1).hash, "10");
+  for (let i = 0; i < 50; i++)
+    wallet.record({ ...tx, stage: "Confirmed", hash: String(i) });
+  assert.equal(wallet.entries().length, 41);
+  assert.equal(wallet.entries().at(-1).hash, tx.hash);
 });
 
 test("archive authenticates notice, replay bytes, room, phase and updated challenges", async (t) => {
@@ -403,6 +404,158 @@ test("wallet match history deduplicates results and stores no game secrets", asy
   remember(g, app);
   assert.equal(Object.keys(localStorage).length, 1);
   assert.deepEqual(JSON.parse(Object.values(localStorage)[0]), [
-    { id: g.id, result: "Win", net: 400, time: 10 },
+    { id: g.id, role: "V", result: "Win", net: 400, time: 10 },
   ]);
+});
+
+test("cancelled transactions unlock the action and speed-ups track their own receipts", async (t) => {
+  const hash = "0x" + "f".repeat(64);
+  t.mock.method(rpc, "getTransaction", async () => ({
+    from: who,
+    to: app,
+    input: "0x",
+    nonce: 2,
+  }));
+  let reason = "cancelled";
+  t.mock.method(rpc, "waitForTransactionReceipt", async ({ onReplaced }) => {
+    onReplaced({ reason, transaction: { hash } });
+    return {
+      status: "success",
+      logs: [log()],
+      blockNumber: 3n,
+      gasUsed: 2n,
+      effectiveGasPrice: 1n,
+    };
+  });
+  await assert.rejects(wallet.track({ ...tx }), /cancelled/);
+  assert.equal(wallet.inFlight(who, "Vote"), false);
+  reason = "repriced";
+  await wallet.track({ ...tx, hash: "0x" + "b".repeat(64) });
+  assert.equal(wallet.entries()[0].hash, hash);
+  assert.ok(wallet.inFlight(who, "Vote"));
+});
+test("gas return accounts for transfer cost and never spends more than the balance", async () => {
+  const { returnValue } = await server.ssrLoadModule(
+    "/infrastructure/sessions/GasReturn.tsx",
+  );
+  assert.equal(returnValue(50000n, 2n), 8000n);
+  assert.throws(() => returnValue(42000n, 2n));
+  assert.throws(() => returnValue(50000n, 0n));
+});
+
+test("after reload only a mined replacement for the original sender and nonce clears a pending action", async (t) => {
+  const original = {
+    ...tx,
+    sender: who,
+    destination: app,
+    nonce: 4,
+    fingerprint: "0xab",
+  };
+  wallet.record(original);
+  const replacement = "0x" + "f".repeat(64);
+  const data = {
+    from: who,
+    nonce: 3,
+    to: who,
+    input: "0x",
+    blockHash: replacement,
+  };
+  t.mock.method(rpc, "getTransaction", async () => data);
+  t.mock.method(rpc, "getTransactionReceipt", async () => ({
+    transactionHash: replacement,
+    logs: [],
+    status: "success",
+  }));
+  await assert.rejects(wallet.reconcile(original, replacement), /same sender/);
+  assert.ok(wallet.inFlight(who, tx.label));
+  data.nonce = 4;
+  await wallet.reconcile(original, replacement);
+  assert.equal(wallet.entries()[0].stage, "Replaced");
+  assert.ok(!wallet.inFlight(who, tx.label));
+});
+
+test("voucher preview checks destination, amount, finality, proof and execution before prompting", async (t) => {
+  const { claim } = await server.ssrLoadModule(
+    "/infrastructure/tokens/Funds.tsx",
+  );
+  const { token, chain } = await server.ssrLoadModule(
+    "/infrastructure/deployment/deployment.ts",
+  );
+  const abi = parseAbi([
+    "function transfer(address,uint256) returns(bool)",
+    "function Voucher(address,uint256,bytes)",
+  ]);
+  const transfer = encodeFunctionData({
+    abi,
+    functionName: "transfer",
+    args: [who, 400n],
+  });
+  const output = {
+    index: "0x4",
+    input_index: "0x7",
+    raw_data: encodeFunctionData({
+      abi,
+      functionName: "Voucher",
+      args: [token, 0n, transfer],
+    }),
+  };
+  const record = { output: 4, input: 7, amount: "400" };
+  const data = {
+    getInputBox: inputBox,
+    isForeclosed: false,
+    symbol: "mCTSI",
+    decimals: 18,
+    wasOutputExecuted: false,
+    getOutputsMerkleRootValidator: who,
+    getCurrentSealedEpoch: [2n, 5n, 8n, who, false, 0n],
+    getMatchCreatedCount: 1n,
+  };
+  t.mock.method(rpc, "getChainId", async () => chain.id);
+  t.mock.method(rpc, "getCode", async () => "0x1234");
+  t.mock.method(
+    rpc,
+    "readContract",
+    async ({ functionName }) => data[functionName],
+  );
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ result: { data: output } }),
+  );
+  const simulate = t.mock.method(
+    rpc,
+    "simulateContract",
+    async ({ functionName }) => assert.equal(functionName, "executeOutput"),
+  );
+  await assert.rejects(claim(app, record, true), /does not match/);
+  await assert.rejects(
+    claim(who, { ...record, amount: "401" }, true),
+    /does not match/,
+  );
+  assert.match(await claim(who, record, true), /PRT dispute/);
+  data.getCurrentSealedEpoch[1] = 8n;
+  assert.match(await claim(who, record, true), /Waiting for the output proof/);
+  output.output_hashes_siblings = [tx.hash];
+  assert.equal(await claim(who, record, true), "Ready to claim");
+  data.wasOutputExecuted = true;
+  assert.equal(await claim(who, record), "Already claimed");
+  assert.equal(simulate.mock.callCount(), 1);
+});
+test("a missing transaction needs a delay, unused nonce and explicit acknowledgment", async (t) => {
+  const pending = { ...tx, sender: who, nonce: 2, sent: Date.now() };
+  wallet.record(pending);
+  t.mock.method(rpc, "getTransaction", async () => {
+    throw Object.assign(Error("missing"), { name: "TransactionNotFoundError" });
+  });
+  await assert.rejects(wallet.reconcile(pending), /three minutes/);
+  pending.sent -= 181000;
+  let count = 3;
+  t.mock.method(rpc, "getTransactionCount", async () => count);
+  await assert.rejects(wallet.reconcile(pending), /nonce is in use/);
+  count = 2;
+  window.confirm = () => false;
+  await wallet.reconcile(pending);
+  assert.ok(wallet.inFlight(who, "Vote"));
+  window.confirm = () => true;
+  await wallet.reconcile(pending);
+  assert.equal(wallet.entries()[0].stage, "Dropped");
+  delete window.confirm;
 });

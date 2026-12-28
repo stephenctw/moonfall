@@ -7,7 +7,7 @@ import {
   revokeSigner,
   rememberSigner,
 } from "../sessions/signers";
-import { record, mined } from "../wallet/transactions";
+import { track, inFlight } from "../wallet/transactions";
 import { readArchive } from "./archive";
 import {
   createWalletClient,
@@ -21,6 +21,7 @@ import {
   app,
   chain,
   rpcUrl,
+  remote,
   nodeUrl,
   operator,
   portal,
@@ -70,10 +71,15 @@ export async function send(
 ) {
   if (!app) return local("play", { actor, command });
   const { action, game: id } = command;
+  const label = action + " · " + id;
+  if (inFlight(actor, label, command.turn))
+    throw Error(
+      "This action is already submitted. Wait for its InputBox status before retrying.",
+    );
   if (action === "revoke") revokeSigner(id, actor);
   const wallet = await walletFor(actor);
   const enrolling = optIn && (action === "create" || action === "join");
-  const fresh = enrolling ? await freshSigner() : undefined;
+  const fresh = enrolling ? await freshSigner(id, actor) : undefined;
   const signer =
     game?.id === id && sessionActions.includes(action)
       ? sessionFor(game, actor)
@@ -92,6 +98,24 @@ export async function send(
         transport: http(rpcUrl),
       })
     : wallet;
+  if (signer && remote) {
+    const balance = await rpc.getBalance({ address: signer.address });
+    const gas = await rpc
+      .estimateContractGas({
+        account: signer.address,
+        address: inputBox,
+        abi: parseAbi(["function addInput(address,bytes) returns(bytes32)"]),
+        functionName: "addInput",
+        args: [app, stringToHex(JSON.stringify(input))],
+      })
+      .catch(() => undefined);
+    if (!gas || balance < gas * (await rpc.getGasPrice()) * 2n) {
+      revokeSigner(id, actor);
+      throw Error(
+        "Session gas unavailable. Retry with MetaMask. The session stays registered until revoked or settled.",
+      );
+    }
+  }
   const hash = await client.writeContract({
     account: signer ?? (actor as Address),
     address: inputBox,
@@ -102,13 +126,11 @@ export async function send(
   const tx = {
     hash,
     who: actor,
-    label: action + " · " + id,
+    label,
+    turn: command.turn,
     stage: "Submitted",
   };
-  record(tx);
-  const receipt = await rpc.waitForTransactionReceipt({ hash });
-  mined(tx, receipt);
-  if (receipt.status !== "success") throw Error("Transaction reverted");
+  await track(tx);
   if (fresh) rememberSigner(id, actor, fresh);
 }
 export async function consensus(g: Game) {

@@ -1,3 +1,5 @@
+import { inspect } from "../cartesi/network";
+import { funded } from "../../application/readiness";
 import { validTerms } from "../../application/economy";
 import { StakePreview } from "../../application/frontend/StakePreview";
 import { useEffect, useRef, useState } from "react";
@@ -18,12 +20,22 @@ export type WaitingRoom = {
   stake: number;
   fee: number;
   revision: string;
+  ready: string[];
   players: string[];
   names: Record<string, string>;
   expires: number;
   starting: number;
 };
-type Action = "create" | "join" | "leave" | "begin";
+type Action =
+  | "create"
+  | "join"
+  | "leave"
+  | "begin"
+  | "ready"
+  | "unready"
+  | "online"
+  | "again"
+  | "done";
 type Terms = Pick<
   WaitingRoom,
   "id" | "stake" | "fee" | "revision" | "capacity" | "discussion" | "invited"
@@ -58,9 +70,24 @@ export function NameField({
     </label>
   );
 }
-export function useWaiting(who: string) {
+export function useWaiting(who: string, activeRoom = "") {
+  const [live, notice] = useState<{
+    pulse: string;
+    present: string[];
+    votes: Record<string, string>;
+  }>();
   const rosters = useRef<Map<string, Roster> | null>(null);
   if (!rosters.current) rosters.current = loadRosters();
+  const termsKey = storageKey + "/reservations";
+  const [terms] = useState(() => {
+    try {
+      return new Map<string, WaitingRoom>(
+        JSON.parse(sessionStorage.getItem(termsKey) || "[]"),
+      );
+    } catch {
+      return new Map<string, WaitingRoom>();
+    }
+  });
   const account = useRef(who);
   account.current = who;
 
@@ -84,6 +111,14 @@ export function useWaiting(who: string) {
         let data;
         try {
           data = JSON.parse(event.data);
+          if (
+            typeof data.pulse === "string" &&
+            Array.isArray(data.present) &&
+            data.votes
+          ) {
+            notice(data);
+            return;
+          }
         } catch {
           return ws.close();
         }
@@ -95,6 +130,7 @@ export function useWaiting(who: string) {
               typeof r.id === "string" &&
               /^[a-z0-9-]{1,32}$/.test(r.id) &&
               Array.isArray(r.players) &&
+              Array.isArray(r.ready) &&
               r.players.length > 0 &&
               validInvite(r.invited, r.capacity) &&
               [6, 9].includes(r.capacity) &&
@@ -204,7 +240,7 @@ export function useWaiting(who: string) {
       challenge,
     ].join(" / ");
     const signature =
-      app && (action === "join" || action === "create")
+      app && !["leave", "begin", "ready", "unready"].includes(action)
         ? await provider!.request({
             method: "personal_sign",
             params: [stringToHex(message), who as Address],
@@ -216,11 +252,32 @@ export function useWaiting(who: string) {
       nonce.current !== challenge
     )
       throw Error("Connection changed. Retry.");
+    const confirmed =
+      action === "ready"
+        ? rooms.find((r) => r.id === id && r.revision === revision)
+        : undefined;
+    if (action === "ready" && !confirmed)
+      throw Error("Roster changed. Check it again.");
     return new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => ws.close(), 10000);
       pending.current = {
         resolve: () => {
           clearTimeout(timeout);
+          if (
+            app &&
+            (confirmed || action === "unready" || action === "leave")
+          ) {
+            // Keep the exact snapshot the player accepted, never a later relay broadcast.
+            const key = id + "/" + who;
+            terms.delete(key);
+            if (confirmed) terms.set(key, confirmed);
+            if (terms.size > 100) terms.delete(terms.keys().next().value!);
+            try {
+              sessionStorage.setItem(termsKey, JSON.stringify([...terms]));
+            } catch {
+              /* memory only */
+            }
+          }
           resolve();
         },
         reject: (e) => {
@@ -246,7 +303,25 @@ export function useWaiting(who: string) {
       );
     });
   }
-  return { rooms, online, reserve, rosters: rosters.current };
+  useEffect(() => {
+    if (!online || !activeRoom || !app) return;
+    const pulse = () => {
+      const ws = socket.current;
+      if (ws?.readyState === WebSocket.OPEN && !pending.current)
+        ws.send(JSON.stringify({ action: "pulse", id: activeRoom, who }));
+    };
+    pulse();
+    const timer = setInterval(pulse, 8000);
+    return () => clearInterval(timer);
+  }, [online, activeRoom, who]);
+  return {
+    rooms,
+    online,
+    reserve,
+    terms,
+    rosters: rosters.current,
+    live: online && live?.pulse === activeRoom ? live : undefined,
+  };
 }
 
 export function Waiting({
@@ -263,7 +338,7 @@ export function Waiting({
   busy: boolean;
   disabled: boolean;
   nameField: React.ReactNode;
-  onAction: (a: "join" | "leave") => void;
+  onAction: (a: "join" | "leave" | "ready" | "unready") => void;
   onStart: (auto: boolean, password?: string) => void;
 }) {
   const name = usePlayerName();
@@ -272,6 +347,31 @@ export function Waiting({
     const t = setInterval(() => set(Math.floor(Date.now() / 1000)), 1000);
     return () => clearInterval(t);
   }, []);
+  const [ready, mark] = useState<{ revision: string; wallets: string[] }>();
+  useEffect(() => {
+    if (!app || !room.players.includes(who) || room.starting) return;
+    let live = true,
+      timer: number;
+    async function check() {
+      try {
+        const view = await inspect("", undefined, { wallets: room.players });
+        if (live)
+          mark({
+            revision: room.revision,
+            wallets: room.players.filter((p) => funded(view, p, room.stake)),
+          });
+      } catch {
+        if (live) mark(undefined);
+      }
+      if (live) timer = window.setTimeout(check, 12000);
+    }
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [room.revision, room.id, who, room.starting]);
+  const checked = ready?.revision === room.revision ? ready.wallets : undefined;
   const member = room.players.includes(who),
     full = room.players.length === room.capacity,
     host = room.players[0] === who;
@@ -309,7 +409,17 @@ export function Waiting({
                       {actor.slice(0, 6)}…{actor.slice(-4)}
                     </small>
                   )}
-                  <p>{i ? "Ready" : "Starts registration"}</p>
+                  <p>{i ? "Reserved" : "Starts registration"}</p>
+                  {app && member && (
+                    <small>
+                      {room.ready.includes(actor) ? "Confirmed · " : ""}
+                      {!checked
+                        ? "Checking L2…"
+                        : checked.includes(actor)
+                          ? "L2 ready"
+                          : "Needs deposit"}
+                    </small>
+                  )}
                 </article>
               ) : (
                 <div key={i} className="vacant">
@@ -339,6 +449,12 @@ export function Waiting({
               cost={room.fee}
             />
           )}
+          {app && member && (
+            <p>
+              {checked?.length ?? 0}/{room.capacity} funded · All wallets need
+              L2 credit before registration.
+            </p>
+          )}
           {room.starting ? (
             <p role="status">
               Registration requested. Waiting for the game to appear. If
@@ -347,10 +463,39 @@ export function Waiting({
             </p>
           ) : (
             <>
+              {app && member && full && (
+                <>
+                  <p>
+                    {room.ready.length}/{room.capacity} confirmed · Check all
+                    seats and terms. Any roster change resets confirmations.
+                  </p>
+                  <button
+                    disabled={
+                      busy ||
+                      (!room.ready.includes(who) && !checked?.includes(who))
+                    }
+                    onClick={() =>
+                      onAction(room.ready.includes(who) ? "unready" : "ready")
+                    }
+                  >
+                    {room.ready.includes(who) ? "Undo readiness" : "I’m ready"}
+                  </button>
+                </>
+              )}
               {member && full && host && (
                 <Enrollment
+                  key={room.id + "/" + who}
+                  room={room.id}
+                  who={who}
+                  capacity={room.capacity}
                   stake={room.stake}
-                  disabled={busy || disabled}
+                  disabled={
+                    busy ||
+                    disabled ||
+                    (!!app &&
+                      (checked?.length !== room.capacity ||
+                        room.ready.length !== room.capacity))
+                  }
                   submit={onStart}
                 >
                   Start registration
