@@ -140,6 +140,19 @@ class Registry:
                 type(capacity) is int and capacity in (6, PACK_SEATS),
                 "Invalid table size or stake",
             )
+            roster = cmd.get("roster", [])
+            if "roster" in cmd:
+                require(
+                    isinstance(roster, list)
+                    and len(roster) == capacity
+                    and roster[0] == actor
+                    and all(
+                        isinstance(p, str) and re.fullmatch("0x[0-9a-f]{40}", p)
+                        for p in roster
+                    )
+                    and len(set(roster)) == capacity,
+                    "Invalid reservation roster",
+                )
             validate_stake(stake, fee, capacity)
             require(
                 type(discussion) is int and discussion in (0, 15, 30, 60),
@@ -150,6 +163,7 @@ class Registry:
                 self.initial_moderator(actor),
                 stake,
                 fee,
+                roster=list(roster),
                 capacity=capacity,
                 discussion=discussion,
             )
@@ -163,6 +177,7 @@ class Registry:
                 require(
                     type(cmd.get("stake")) is int
                     and cmd["stake"] == g.stake
+                    and cmd.get("roster", []) == g.roster
                     and cmd.get("capacity", 6) == g.capacity
                     and cmd.get("discussion", 0) == g.discussion
                     and type(cmd.get("fee")) is int

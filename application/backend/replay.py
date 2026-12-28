@@ -16,6 +16,7 @@ def replay_start(game):
         game.id, "" if game.draw_commits else game.moderator, game.stake, game.fee
     )
     replay.capacity = game.capacity
+    replay.roster = game.roster
     replay.discussion = game.discussion
     replay.legacy_ties = game.legacy_ties
     replay.legacy_reveals = game.legacy_reveals
@@ -48,6 +49,7 @@ class ClassicAudit:
     def order(self, game, actor, box):
         context = f"{game.id}:move:{game.round}:{actor}"
         raw = decrypt(self.key, game.keys[actor], context, box)
+        self.last_order = raw
         if self.roles[actor] != "W":
             return raw == NOOP
         target = game.seats[int(raw)] if len(raw) == 1 and raw in "01234" else None
@@ -98,8 +100,9 @@ def verify(game, secret):
     roles = rules.roles
     mod = game.moderator
     invalid_hunt = False
+    orders = {}
     replay = replay_start(game)
-    for event in ordered_events(replay, game.history):
+    for position, event in enumerate(ordered_events(replay, game.history)):
         actor, action, value = event["actor"], event["action"], event["value"]
         if action == "timeout":
             replay.expire(event["time"])
@@ -109,6 +112,9 @@ def verify(game, secret):
             violations.append(
                 {"actor": actor, "reason": "Invalid night order", "turn": replay.turn}
             )
+        if action == "move":
+            # Index by transcript position to keep Noops and simultaneous orders distinct.
+            orders[str(position)] = rules.last_order
         if action == "check":
             ended = bool(winning_side(replay.alive, roles))
             if ended != (value == "finish"):
@@ -139,9 +145,12 @@ def verify(game, secret):
     winner = winning_side(replay.alive, roles)
     if not violations and not replay.interruption:
         require(winner, "No verified winner")
-    return verdict(
-        game, rules.roles, replay.interruption, winner, violations, invalid_hunt
-    )
+    return {
+        "orders": orders,
+        **verdict(
+            game, rules.roles, replay.interruption, winner, violations, invalid_hunt
+        ),
+    }
 
 
 def verdict(game, roles, interruption, winner, violations, invalid_hunt):

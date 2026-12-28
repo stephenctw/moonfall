@@ -33,6 +33,7 @@ class Game:
     fee: int = 0
     capacity: int = 6
     discussion: int = 0
+    roster: list[str] = field(default_factory=list)
     vote_opens: int = 0
     stage: Stage = Stage.HUNT
     hunt_turn: int = 0
@@ -230,6 +231,10 @@ class Game:
         mod = actor == self.moderator
         match self.phase, action:
             case Phase.LOBBY, "join":
+                require(
+                    not self.roster or actor in self.roster,
+                    "Seat reserved for another wallet",
+                )
                 # Only pre-upgrade practice journals have a moderator in the lobby.
                 if not self.moderator:
                     require(isinstance(value, dict) and set(value) == {"key", "commit"})

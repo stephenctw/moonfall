@@ -62,6 +62,7 @@ class PackAudit:
     def order(self, game, actor, box):
         context = f"{game.id}:move:{game.stage}:{game.round}:{actor}"
         raw = decrypt(self.key, game.keys[actor], context, box)
+        self.last_order = raw
         return self.apply(game, actor, raw)
 
     def apply(self, game, actor, raw):
