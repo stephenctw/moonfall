@@ -12,13 +12,15 @@ class Transcript(MatchCase):
         return super().submit(actor, action, value, now)
 
 
-def completed(room, accounts=players, honest=True):
+def completed(room, accounts=players, honest=True, rng=None):
     _, wolf, a, b, _, _ = accounts
     match = Transcript()
     match.commands = []
     match.players = accounts
     match.initial_room = room
     match.setUp()
+    if rng is not None:
+        a, b = rng.sample(accounts[2:], 2)
     match.night(a, a if honest else b)
     match.vote(wolf)
     match.audit()

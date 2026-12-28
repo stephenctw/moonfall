@@ -4,6 +4,7 @@ import argparse
 import json
 import time
 from dataclasses import asdict
+from random import Random
 from resource import RUSAGE_SELF, getrusage
 
 from application.backend.registry import Registry
@@ -12,6 +13,7 @@ from tests.backend.transcript import completed
 
 
 def run(seconds, rooms):
+    rng = Random(37)
     state = Registry(config())
     players = tuple(f"0x{i:040x}" for i in range(1, 7))
     started = time.monotonic()
@@ -23,7 +25,12 @@ def run(seconds, rooms):
             state.balances[p] = state.balances.get(p, 0) + rooms * 2500
         state.assets.deposited += rooms * 15000 * UNIT
         batch = [
-            completed(f"load-{i}", players, honest=i % 2 == 0)
+            completed(
+                f"load-{i}",
+                tuple(rng.sample(players, len(players))),
+                honest=rng.choice((True, False)),
+                rng=rng,
+            )
             for i in range(count, count + rooms)
         ]
         for step, commands in enumerate(zip(*(m.commands for m in batch), strict=True)):
@@ -45,12 +52,12 @@ def run(seconds, rooms):
             state.release(match.room, inputs, replay)
             inputs += 1
             state.advance(
-                players[2],
+                match.players[2],
                 dict(match.command("challenge"), replay=replay),
                 count + step + 2,
                 inputs,
             )
-            assert state.settled[match.room]["challenges"] == [players[2]]
+            assert state.settled[match.room]["challenges"] == [match.players[2]]
         count += rooms
         totals = state.inspect("@accounting")
         assert totals["difference"] == "0" and totals["locked"] == "0"

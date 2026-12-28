@@ -9,6 +9,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.addInitScript(() => {
     window.requests = 0;
+    window.selected = sessionStorage.getItem("test-account");
     window.ethereum = {
       on(event, fn) {
         if (event === "accountsChanged") window.changeAccount = fn;
@@ -46,6 +47,7 @@ try {
   const seat = async (i) =>
     page.evaluate((actor) => {
       window.selected = actor;
+      sessionStorage.setItem("test-account", actor);
       window.changeAccount([actor]);
     }, accounts[i]);
   if (process.argv.includes("--portal")) {
@@ -139,6 +141,10 @@ try {
         await claim.waitFor();
         console.log("Requested voucher", i, amount);
       } else {
+        await page
+          .locator(".funds")
+          .getByText(/Voucher #.*(Ready to claim|Executed)/)
+          .waitFor({ timeout: 1200000 });
         await claim.click();
         await page
           .locator(".funds [role=status],aside[role=alert]")
@@ -149,7 +155,14 @@ try {
           await page.locator(".funds [role=status]").innerText(),
           /Claimed|Already claimed/,
         );
-        console.log("Claimed voucher", i, amount);
+        const count = await page.evaluate(() => window.requests);
+        await claim.click();
+        await page
+          .locator(".funds [role=status]")
+          .filter({ hasText: "Already claimed" })
+          .waitFor();
+        assert.equal(await page.evaluate(() => window.requests), count);
+        console.log("Claimed voucher and blocked repeat", i, amount);
       }
     }
   } else if (process.argv.includes("--claim")) {
@@ -195,6 +208,13 @@ try {
       await page.getByText(i + 1 + "/6 ready", { exact: true }).waitFor();
     }
     await seat(0);
+    await page.getByText(/6\/6 funded/).waitFor();
+    assert.ok(await page.getByText("Start registration").isDisabled());
+    for (let i = 5; i >= 0; i--) {
+      await seat(i);
+      await page.getByRole("button", { name: "I’m ready" }).click();
+      await page.getByText("Undo readiness").waitFor();
+    }
     await page.getByText("Start registration").click();
     assert.equal(await optIn.isChecked(), false);
     await optIn.check();
@@ -281,6 +301,10 @@ try {
     await page.getByRole("button", { name: /Noop|Hunt/ }).click();
     await page.waitForFunction(() => window.requests === 17);
     await page.waitForFunction(() => !document.querySelector("aside"));
+    await page.reload();
+    await page.getByText("Night falls").waitFor();
+    await page.getByText("Manual signing · MetaMask").waitFor();
+    assert.equal(await page.evaluate(() => window.requests), 0);
     await page.getByRole("button", { name: /All rooms/ }).click();
     await page.getByPlaceholder("pine-hollow").fill("new-game");
     assert.equal(await optIn.count(), 0);

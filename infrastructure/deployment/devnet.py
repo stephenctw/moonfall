@@ -31,7 +31,15 @@ def check_ports(existing):
 def main(args):
     test = (
         args[0]
-        if args in (["--test"], ["--test-pack"], ["--test-portal"], ["--test-dispute"])
+        if args
+        in (
+            ["--test"],
+            ["--test-pack"],
+            ["--test-portal"],
+            ["--test-wallet"],
+            ["--test-lifecycle"],
+            ["--test-dispute"],
+        )
         else ""
     )
     dispute = test == "--test-dispute"
@@ -39,7 +47,7 @@ def main(args):
         args = []
     if len(args) > 1 or (args and not re.fullmatch(ADDRESS, args[0])):
         raise SystemExit(
-            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-pack|--test-portal|--test-dispute]"
+            "Usage: ./start devnet [0xLOCAL_APPLICATION|--test|--test-pack|--test-portal|--test-wallet|--test-lifecycle|--test-dispute]"
         )
     if not hasattr(termios, "tcsetwinsize"):
         raise SystemExit("Install Python 3.11 or newer first.")
@@ -139,10 +147,29 @@ def main(args):
                 raise SystemExit("Web launcher failed")
             if launch("test-wallet", "--portal").wait():
                 raise SystemExit("Manual Portal deposit checks failed.")
-            paid_pack()
+            if test == "--test-lifecycle":
+                subprocess.run(
+                    ["node", "tests/frontend/devnet.mjs", app, "--honest"],
+                    env=env,
+                    check=True,
+                )
+                for options in [[], ["--claim"]]:
+                    if options:
+                        subprocess.run(
+                            ["node", "tests/frontend/voucher-clock.mjs", app],
+                            env=env,
+                            check=True,
+                        )
+                    if launch("test-wallet", "--earnings", *options).wait():
+                        raise SystemExit("Withdrawal lifecycle failed")
+                if launch("monitor", app, "--once").wait():
+                    raise SystemExit("Custody check failed")
+                return
+            if test != "--test-wallet":
+                paid_pack()
             if test == "--test-portal":
                 return
-            if launch("test-devnet").wait():
+            if test == "--test" and launch("test-devnet").wait():
                 raise SystemExit("Browser devnet checks failed.")
             if launch("test-wallet").wait():
                 raise SystemExit("Wallet browser checks failed.")
@@ -156,6 +183,8 @@ def main(args):
             time.sleep(1)
     except KeyboardInterrupt:
         print("Stopping local game…")
+        if test:
+            raise SystemExit("Local test interrupted") from None
     finally:
         for child in reversed(children):
             if child.poll() is not None:

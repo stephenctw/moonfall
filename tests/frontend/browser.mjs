@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -550,6 +551,10 @@ async function match(scenario) {
     const cheated = scenario === "dishonest";
     const killed = cheated ? b : a;
     await night(players, wolf, a, killed);
+    assert.equal(
+      await page.getByText("Reveal chronological actions").count(),
+      0,
+    );
     const alive = players.filter((i) => i !== killed);
     const deadlock = scenario === "deadlock";
     let expectedWinner = scenario;
@@ -606,6 +611,35 @@ async function match(scenario) {
       await page.getByRole("button", { name: "Run verification" }).count(),
       0,
     );
+    if (scenario === "village") {
+      await page.getByText("Verify independently", { exact: true }).click();
+      const downloading = page.waitForEvent("download");
+      await page.getByRole("button", { name: "Download transcript" }).click();
+      const file = await downloading;
+      const path = (await file.path()) + ".json";
+      await file.saveAs(path);
+      assert.match(
+        execFileSync(
+          "python3",
+          ["-m", "infrastructure.cartesi.verify_match", path],
+          { encoding: "utf8" },
+        ),
+        /Replay and payouts agree/,
+      );
+    }
+    if (cheated) {
+      await page.getByText("Walk through the audit").click();
+      await page.getByText("Continue walkthrough").click();
+      await page.getByText(/Compare the two highlighted/).waitFor();
+      await page.getByText("Walk through the audit").click();
+    }
+    await page.getByText("Reveal chronological actions").click();
+    await page
+      .getByRole("button", { name: /Hunt ·/ })
+      .first()
+      .waitFor();
+    await page.getByText("Reveal chronological actions").click();
+    if (cheated) await page.getByText("Inspect the conflicting turn").click();
     const { result } = await inspect();
     assert.equal(result.status, cheated ? "invalid" : "verified");
     assert.equal(result.winner, cheated ? "" : expectedWinner);
@@ -675,7 +709,89 @@ async function match(scenario) {
     await page.close();
   }
 }
+async function crashRecovery() {
+  const room = "crash-check";
+  const commands = JSON.parse(
+    execFileSync(
+      "python3",
+      [
+        "-m",
+        "tests.backend.transcript",
+        room,
+        ...Array.from({ length: 6 }, (_, i) => address(i)),
+      ],
+      { encoding: "utf8" },
+    ),
+  );
+  const context = await browser.newContext();
+  const seen = new Set();
+  const inspect = async () =>
+    await (
+      await context.request.post(url + "/inspect", { data: { game: room } })
+    ).json();
+  try {
+    for (const [actor, command] of commands) {
+      const answer = await context.request.post(url + "/play", {
+        data: { actor, command },
+      });
+      assert.ok(answer.ok(), await answer.text());
+      const before = await inspect();
+      if (seen.has(before.phase)) continue;
+      seen.add(before.phase);
+      const link = url + "/?room=" + room + "&watch=1";
+      // Terminate only this disposable browser. CDP Page.crash can hang when
+      // Chromium's crash reporter is disabled in a headless environment.
+      const disposable = await chromium.launchServer();
+      try {
+        const client = await chromium.connect(disposable.wsEndpoint());
+        const page = await client.newPage();
+        await page.goto(link);
+        await page
+          .locator(".phase." + before.phase)
+          .waitFor({ timeout: 10000 });
+      } finally {
+        await disposable.kill();
+      }
+      const restored = await context.newPage();
+      await restored.goto(link);
+      await restored
+        .locator(".phase." + before.phase)
+        .waitFor({ timeout: 10000 });
+      if (before.phase === "vote" || before.phase === "lobby") {
+        await context.setOffline(true);
+        await restored.locator(".lost-link").waitFor({ timeout: 5000 });
+        await context.setOffline(false);
+        await restored
+          .locator(".lost-link")
+          .waitFor({ state: "detached", timeout: 5000 });
+      }
+      await restored.close();
+      assert.deepEqual((await inspect()).history, before.history);
+    }
+    assert.deepEqual(
+      [...seen],
+      [
+        "lobby",
+        "draw",
+        "deal",
+        "confirm",
+        "night",
+        "resolve",
+        "check",
+        "vote",
+        "audit",
+        "closed",
+      ],
+    );
+    console.log(
+      "Browser crash and spectator recovery in ten phases, offline lobby and voting passed",
+    );
+  } finally {
+    await context.close();
+  }
+}
 try {
+  await crashRecovery();
   for (const scenario of ["village", "dishonest", "wolf", "deadlock"])
     await match(scenario);
   await independentSeats();

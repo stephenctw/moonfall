@@ -83,6 +83,7 @@ case "${1:-devnet}" in
    python3 -m unittest discover
    python3 -m tests.backend.recovery
    playwright install chromium --only-shell
+   node tests/frontend/quick-match.mjs
    python3 -m tests.backend.browser ;;
  metrics)
    shift
@@ -117,6 +118,10 @@ case "${1:-devnet}" in
    args=(-c cartesi.toml)
    if [[ $1 == dispute ]]; then args+=(-c dispute.toml); fi
    exec cartesi run --prt --block-time 1 --epoch-length 60 --project-name moonfall "${args[@]}" ;;
+ verify-match)
+   shift
+   prepare_python
+   exec python3 -m infrastructure.cartesi.verify_match "$@" ;;
  verify)
    prepare_python
    app="${2:?Pass the fresh dispute devnet application address}"
@@ -127,10 +132,11 @@ case "${1:-devnet}" in
    scripts/seed-epoch 1
    node tests/frontend/tournament.mjs "$app" 1
    node tests/frontend/settlement.mjs "$app" "$room"
+   ./start verify-match "$room" --app "$app"
    ./start monitor "$app" --once ;;
  web)
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL VITE_OPERATOR
    export VITE_APP="${2:?Pass the local application address}"
    with_chat vite application/frontend --mode devnet --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-portal|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+ *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-portal|--test-wallet|--test-lifecycle|--test-dispute]|test-wallet|test-devnet|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify-match ROOM_OR_FILE|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac
