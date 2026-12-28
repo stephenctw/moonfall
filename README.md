@@ -36,7 +36,7 @@ For Classic, choose **Play solo** for one human and five bots, **Pass and play**
 
 Start a fresh Pack room after upgrading. The new encrypted cards and staged orders are incompatible with the original Pack transcripts.
 
-**Discussion** lasts 15 seconds with bots. Human rooms default to 30 seconds and offer immediate voting, 15, 30 or 60 seconds. The guest rejects early ballots using input time. Revotes open immediately. The first voting window gets at least 90 seconds after discussion if the round could accommodate a ballot before discussion began.
+**Discussion** lasts 15 seconds with bots. Human rooms default to 30 seconds and offer immediate voting, 15, 30 or 60 seconds. For human tables the chat relay gives each living player an equal whole-second slot in seat order within the first two thirds of the window. The remainder is open discussion. The timer uses the relay clock and gives no penalty for silence. Choose 60 seconds for longer speaking turns. The guest rejects early ballots using input time. Revotes open immediately. The first voting window gets at least 90 seconds after discussion if the round could accommodate a ballot before discussion began.
 
 **Catch a cheating moderator** offers two cases. **Announce the wolf** produces an immediate apparent village win. **Announce the wrong villager** substitutes a different villager on the first night. Play continues through the public vote, and any later hunt follows the wolf’s order. Both cases expose the false announcement at audit. Use **Jump to discrepancy** to compare the announcement with the verified order. **Challenge result** submits a player challenge and rechecks the verdict and payouts. Live validator disputes use a separate PRT process.
 
@@ -162,13 +162,13 @@ The command verifies the on-chain contracts, machine hash and inspected guest se
 
 ### Waiting rooms, registration and wallet approval
 
-The UI reserves seats on the shared WebSocket relay. Create and join use an off-chain wallet message. Leaving needs no signature. Keep the tab connected or the relay will drop your reservation. No waiting-room action sends an InputBox transaction or locks funds. A room expires after 30 minutes. The first remaining seat leads registration. Once all seats are ready, that seat chooses **Start registration**. The relay freezes changes for up to two minutes while waiting for the new game. If a wallet request is declined, wait for the reservation to reopen. Check wallet activity before retrying a pending transaction.
+The UI reserves seats on the shared WebSocket relay. Create and join use an off-chain wallet message. Leaving needs no signature. Keep the tab connected or the relay will drop your reservation. No waiting-room action sends an InputBox transaction or locks funds. A room expires after 30 minutes. The first remaining seat leads registration. Use **Quick match** to join the fullest open public table matching your size, stake, fee and discussion duration. If none matches, it creates a room. Once the room fills, every funded player checks the roster and selects **I’m ready**. Changing seats resets these confirmations. The leader then chooses **Start registration**. Each tab compares registration against the confirmed snapshot. If a tab lost the snapshot it asks you to check the terms and addresses again. The relay freezes changes for up to two minutes while waiting for the new game. If a wallet request is declined, wait for the reservation to reopen. Check wallet activity before retrying a pending transaction.
 
-The first registration creates the actual game. Everyone else selects **Register seat**. On-chain registration is permissionless and each accepted input locks its own stake. Reservations are a UI convenience. They cannot guarantee attendance, prevent another caller taking a seat or make registration atomic. The registration timeout returns incomplete room stakes. Gas already spent is unrecoverable. Chat is available after registration. A relay restart drops reservations, while registered games continue independently.
+The first registration creates the actual game. Everyone else selects **Register seat**. The UI checks every reserved wallet’s available L2 balance before starting. Use the shortfall prompt to prefill a Portal deposit. Wait for L2 credit after L1 confirmation. The creator registers a public list of wallets. The guest checks each join against that list and the room terms. Each accepted registration locks only that seat’s stake. Funds may change between checks and registration. The relay cannot guarantee attendance or prevent someone creating a different game with the same ID first. Check the roster and terms before signing. The registration timeout returns incomplete room stakes. Gas already spent is unrecoverable. Chat is available after registration. A relay restart drops reservations, while registered games continue independently.
 
 
 
-Use **Invite friends** inside a room for a link or QR code. Spectator links show public actions without seat controls or private chat. A localhost address works only on that host. **Rematch with friends** creates a fresh reservation list for the previous wallets. Each wallet chooses again whether to register. Direct InputBox registration is still open. **My matches** stores the latest 100 observed wallet results on this device, including net returns before gas. Open a historical room by ID to recover a missed result.
+Use **Invite friends** inside a room for a link or QR code. Spectator links show public actions without seat controls or private chat. A localhost address works only on that host. **Rematch with friends** creates a fresh reservation list for the previous wallets. Each wallet chooses again whether to register. Custom clients can still create open games by omitting the roster. A join cannot override an existing roster. **My matches** summarizes observed games for this browser and wallet, including wins, losses, most played roles, moderation without recorded faults and net returns before gas. It lists the most recent 100. Clearing browser storage erases this local history. Open a historical room by ID to recover a missed result.
 
 Enter an optional passphrase in the registration dialog for an encrypted backup download before signing. Keep the file from the successful registration. If a device fails, reopen the room with the same wallet and restore the file using **Back up or restore this seat**. This works for the moderator too. Deadlines keep running. Unpublished private keys cannot be reconstructed from InputBox. A backup excludes wallet and delegated signing keys.
 
@@ -180,11 +180,23 @@ If a turn expires after the deal, a keeper or wallet can submit the timeout. The
 
 When a player receives a valid role, their client requests confirmation. By default, approve each transaction in MetaMask. The client remembers attempted submissions across refreshes. If a request is declined or the chain is slow, check the wallet before using the retry button. An unreadable or unknown role is never auto-confirmed.
 
-Before each seat’s first registration transaction, the local devnet dialog offers **Auto-sign this game**, initially unchecked. Public networks use manual confirmation. If you check it, the MetaMask transaction registers a fresh temporary signer for that seat and room. The tab can then sign draw openings, deals, confirmations, night moves, announcements, votes, victory checks and verification. You still choose your moves. Each vote takes one transaction, including on a revote. Timeouts, challenges, revocation and new games always require your wallet. Chat uses a separate off-chain signature.
+Before each seat’s first registration transaction, the dialog offers **Auto-sign this game**, initially unchecked on every network. If you check it, the MetaMask transaction registers a fresh temporary signer for that seat and room. The tab can then sign draw openings, deals, confirmations, night moves, announcements, votes, victory checks and verification. You still choose your moves. Each vote takes one transaction, including on a revote. Timeouts, challenges, revocation and new games always require your wallet. Chat uses a separate off-chain signature.
 
-The temporary key stays in tab memory and is separate from the role key. Reloading returns you to manual signing. **Revoke auto-sign in MetaMask** discards the tab key immediately. Approve the revocation to remove the registered permission in the game, even if you have already refreshed. If declined, the permission remains registered until revoked or the match closes. Closing a match clears all its permissions.
+The temporary key stays in tab memory and is separate from the role key. Reloading returns you to manual signing. **Revoke auto-sign in MetaMask** disables automatic use immediately. The gas return control retains the public-network session key in memory until a successful return or tab reload. Approve the revocation to remove the registered permission in the game, even if you have already refreshed. If declined, the permission remains registered until revoked or the match closes. Closing a match clears all its permissions.
 
-This option is for the local Anvil devnet. It uses `anvil_setBalance` to give each new signer 0.01 test ETH for gas. The player wallet never funds the session. If the local RPC lacks this method, leave auto-sign unchecked. Never share a wallet private key with the application.
+The local Anvil devnet uses `anvil_setBalance` to give each new signer 0.01 test ETH for gas. The player wallet never funds the session. If the local RPC lacks this method, leave auto-sign unchecked. Never share a wallet private key with the application.
+
+Public auto-signing creates a separate ETH gas wallet. Back up its newly generated recovery phrase privately before sending ETH to the displayed address on the selected network. The estimate includes a 50% margin. Prices can change. Moonfall checks the session balance before registration and checks estimated gas again before gameplay transactions. If the tab drops the signer, retry manually and revoke the permission. Unused ETH stays at that address. After settlement or revocation, open **Return unused session ETH** in the original tab. Review the destination and fee. The destination is fixed to your connected player address. Only plain ETH accounts with no pending gas wallet transactions are supported. After a reload, use the separate backup. This feature needs a funded testnet rehearsal before production use.
+
+### Recovering a pending transaction
+
+Moonfall uses browser locks where supported to coordinate automatic actions across tabs. The Wallet activity panel follows speed-ups and cancellations while waiting for the L1 receipt. After a reload, choose **Check replacement** and enter the mined replacement hash. Moonfall checks the sender and nonce before accepting it. If the node cannot find the original after three minutes, you can check for a dropped transaction. Clearing a local warning never cancels a transaction. Check your wallet, the explorer and the current turn first. A delayed transfer could still execute.
+
+### Following a match
+
+Reopening the same tab with the same connected account can restore the active room. The relay’s moderator presence indicator shows a recent connection. It cannot guarantee a timely move. Signed rematch votes are temporary and have no effect on stakes or settlement. Enable sound for turn reminders and keep the tab open.
+
+Use **Blockchain activity** to inspect the transcript. A completed audit can reveal roles and decrypted orders in sequence. The earnings estimate uses recent receipts on this browser and the configured CTSI per ETH rate. It excludes deposits, withdrawals and missing receipts. The transactions panel tracks deposits and withdrawals. Check the voucher status before claiming. A submitted transaction may still be waiting for execution, so check its status before retrying.
 
 ### Reproduce a dispute
 
@@ -294,7 +306,7 @@ The launcher installs Chromium if needed, builds the UI in a temporary directory
 
 For measured gas and completion across selected rooms, see [the rehearsal checklist](docs/operations.md#mainnet-rehearsal-and-evidence).
 
-Use `./start devnet --test` to start a fresh devnet, run a paid nine-seat transcript with local Anvil accounts, bot games and wallet tests, then stop it. Use `./start devnet --test-portal` for the wallet and bot deposit flows and a paid Pack challenge. Only automated fixtures such as `./start mock APP --fixture` bypass the interactive funding screen. Use `./start devnet --test-pack` for just the paid Pack transcript, replay challenge and payout checks. Use `./start devnet --test-dispute` for the separate conflicting-validator test. The weekly workflow runs both on isolated hosts. Run `./start test-devnet` against a running local game for seven concurrent games including Pack covering all five bot modes, both cheating cases, a missed deadline, encrypted turns, chat, challenges and real receipts. Allow several minutes for Cartesi execution.
+Use `./start devnet --test` to start a fresh devnet, run a paid nine-seat transcript with local Anvil accounts, bot games and wallet tests, then stop it. Use `./start devnet --test-wallet` for manual funding, six wallet registrations, reload recovery and delegated signing. Use `./start devnet --test-portal` for the wallet and bot deposit flows and a paid Pack challenge. Only automated fixtures such as `./start mock APP --fixture` bypass the interactive funding screen. Use `./start devnet --test-pack` for just the paid Pack transcript, replay challenge and payout checks. Use `./start devnet --test-dispute` for the separate conflicting-validator test. The weekly workflow runs both on isolated hosts. Run `./start test-devnet` against a running local game for seven concurrent games including Pack covering all five bot modes, both cheating cases, a missed deadline, encrypted turns, chat, challenges and real receipts. Allow several minutes for Cartesi execution.
 
 For focused runs after setup, use `python3 -m unittest discover` or `node --test tests/frontend/*.test.mjs`. To run a single matrix, use `python3 -m unittest tests.backend.test_matrix.DeadlineMatrix`.
 
@@ -337,6 +349,21 @@ node tests/frontend/wallet-test.mjs --earnings --pending
 # After the epoch has a finalized output proof
 node tests/frontend/wallet-test.mjs --earnings --claim
 ```
+
+## Reproduce a result without a wallet
+
+Open a closed table, choose **Walk through the audit**, then **Verify independently** and download the transcript. Use the same rules revision as the deployed game. The first command below uses the downloaded JSON offline. The second reads a running local devnet and writes a new file. On another node supply both its application address and base URL.
+
+```sh
+./start verify-match my-room.json
+./start verify-match my-room --save saved-room.json
+./start verify-match my-room --app 0xAPP --node https://YOUR-NODE
+./start verify-match saved-room.json --digest EXPECTED_SHA256
+```
+
+The verifier recomputes the verdict and payouts using the Python game rules. An invalid moderator report can be a successful verification when the recorded penalty matches the evidence. A timeout without evidence can establish missed duties only. A standalone file checks internal consistency. Compare its digest against an independently trusted settlement to establish provenance. Neither a download nor a successful local replay proves L1 finality.
+
+Run `./start devnet --test-dispute` on a clean local stack to see conflicting validators, the honest commitment, independent replay, L1 settlement proof validation and rejection of altered proof bytes. Run `./start devnet --test-lifecycle` separately to test the manual Portal flow, a paid game, player and operator vouchers, duplicate claim prevention and custody reconciliation.
 
 ## Development
 
