@@ -55,7 +55,7 @@ The 4% fee from every seat in a filled room accrues in a separate ledger. Only t
 
 ### Deploy to devnet, testnet or mainnet
 
-Run `./start deploy --help` for a reminder. Use Linux or WSL with the Docker setup above, Node.js 24, npm, tar and flock. Each public build pins one network, CTSI token, Portal and operator wallet. Only that operator can withdraw the 4% hosting fee. Use a public wallet address you control in MetaMask. Never pass a seed phrase or private key.
+For a published snapshot, see [release installation and hosted websites](distribution.md). For a local build, run `./start deploy --help` for a reminder. Use Linux or WSL with the Docker setup above, Node.js 24, npm, tar and flock. Each public build pins one network, CTSI token, Portal and operator wallet. Only that operator can withdraw the 4% hosting fee. Use a public wallet address you control in MetaMask. Never pass a seed phrase or private key.
 
 | Command | Network | Currency | Claim staging period |
 | --- | --- | --- | --- |
@@ -96,13 +96,13 @@ The single command without `--build-only` does both steps. Keep the printed `.mo
 
 #### 2. Review and sign
 
-Prepare a synced Rollups Node and a funded PRT validator on the target network **before signing**. Epoch zero starts at deployment. The launcher runs the local devnet infrastructure only. Provision public hosts, RPC, database, monitoring and validator signers separately.
+Prepare a synced Rollups Node and a funded PRT validator on the target network **before signing**. Epoch zero starts at deployment. Provision public hosts, RPC, database, monitoring and validator signers separately. On a prepared host, [the validator launcher](distribution.md#run-an-independent-prt-validator) can fetch the release, register it and start the node after the application is deployed.
 
 Open [the local review page](http://127.0.0.1:5175) in MetaMask's browser profile. Check the operator, machine hash and chain. **Connect and check** verifies the contracts, predicts the application and consensus addresses, and estimates gas. **Deploy with MetaMask** requests a separate signature. Mainnet also requires typing `MAINNET`. Keep the transaction hash. If interrupted, run `--resume` and check again. An existing matching application is verified and reused. Wait for a pending transaction before retrying. Stop the review page with Ctrl+C.
 
 #### 3. Register the machine and run validators
 
-On each validator host, configure the matching CLI 2.0.0-beta.1 with the node's database (`CARTESI_DATABASE_CONNECTION`) and chain RPC (`CARTESI_BLOCKCHAIN_HTTP_ENDPOINT`). In the directory containing the snapshot, use a fresh image directory and the application address shown after verification.
+For manual registration, configure the matching CLI 2.0.0-beta.1 with the node's database (`CARTESI_DATABASE_CONNECTION`) and chain RPC (`CARTESI_BLOCKCHAIN_HTTP_ENDPOINT`). In the directory containing the snapshot, use a fresh image directory and the application address shown after verification.
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -323,7 +323,9 @@ The default scenario challenges a false victim announcement. `--withheld` skips 
 
 - `./start test-wallet` is a separate integration test. Start the local PRT and wallet UI first. This uses six unlocked Anvil accounts through an injected provider. It checks a declined draw opening, a manual retry, manual and delegated role setup, revocation and a fresh unchecked game. Run it on a disposable local chain.
 
-For a separate end-to-end earnings test, start a fresh local PRT instance, fund the test seats and run the wallet UI. Run the following from the repository root. The first command plays an honest match using unlocked Anvil accounts. The browser requests the winning villager's 400 test CTSI and the operator's 600 test CTSI separately.
+Use `./start devnet --test-lifecycle` for three settled Classic games with the same wallets. A villager wins twice and loses once, withdraws the net 300 test CTSI and keeps the original deposit. The wolf loses twice, wins once and withdraws the remaining 26,100 of a 30,000 test CTSI deposit. The host claims 1,800 test CTSI. The browser checks L1 balance changes and repeat claims.
+
+For a separate single-game end-to-end earnings test, start a fresh local PRT instance, fund the test seats and run the wallet UI. Run the following from the repository root. The first command plays an honest match using unlocked Anvil accounts. The browser requests the winning villager's 400 test CTSI and the operator's 600 test CTSI separately.
 
 ```sh
 node tests/frontend/devnet.mjs 0xAPP --honest

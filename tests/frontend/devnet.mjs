@@ -24,9 +24,14 @@ assert.equal(await rpc.getChainId(), 31337);
 assert.match(await rpc.request({ method: "web3_clientVersion" }), /anvil/i);
 assert.ok(await rpc.getCode({ address }));
 assert.ok(
-  [undefined, "--honest", "--timeout", "--withheld", "--pack"].includes(
-    process.argv[3],
-  ),
+  [
+    undefined,
+    "--honest",
+    "--wolf-win",
+    "--timeout",
+    "--withheld",
+    "--pack",
+  ].includes(process.argv[3]),
   "Unknown scenario",
 );
 const pack = process.argv[3] === "--pack";
@@ -34,7 +39,8 @@ const accounts = (await wallet.getAddresses())
   .slice(0, pack ? 9 : 6)
   .map((a) => a.toLowerCase());
 const room = process.env.MOONFALL_TEST_ROOM || "dusk-" + Date.now();
-const honest = process.argv[3] === "--honest";
+const wolfWin = process.argv[3] === "--wolf-win";
+const honest = process.argv[3] === "--honest" || wolfWin;
 const withheld = process.argv[3] === "--withheld";
 const commands = JSON.parse(
   execFileSync(
@@ -44,7 +50,7 @@ const commands = JSON.parse(
       "tests.backend.transcript",
       room,
       ...accounts,
-      ...(honest || withheld ? ["--honest"] : []),
+      ...(wolfWin ? ["--wolf-win"] : honest || withheld ? ["--honest"] : []),
     ],
     { encoding: "utf8" },
   ),
@@ -184,7 +190,8 @@ for (let i = 0; i < 100; i++) {
     }
     if (honest) {
       assert.equal(game.result.status, "verified");
-      assert.equal(game.result.payouts[accounts[2]], 2800);
+      assert.equal(game.result.winner, wolfWin ? "wolf" : "village");
+      assert.equal(game.result.payouts[accounts[2]], wolfWin ? 2200 : 2800);
       assert.equal(game.result.payouts.deployer, 600);
       console.log(
         "Verified player winnings and hosting fee",

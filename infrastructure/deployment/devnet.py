@@ -148,11 +148,12 @@ def main(args):
             if launch("test-wallet", "--portal").wait():
                 raise SystemExit("Manual Portal deposit checks failed.")
             if test == "--test-lifecycle":
-                subprocess.run(
-                    ["node", "tests/frontend/devnet.mjs", app, "--honest"],
-                    env=env,
-                    check=True,
-                )
+                for outcome in ("--honest", "--honest", "--wolf-win"):
+                    subprocess.run(
+                        ["node", "tests/frontend/devnet.mjs", app, outcome],
+                        env=env,
+                        check=True,
+                    )
                 for options in [[], ["--claim"]]:
                     if options:
                         subprocess.run(
@@ -160,7 +161,7 @@ def main(args):
                             env=env,
                             check=True,
                         )
-                    if launch("test-wallet", "--earnings", *options).wait():
+                    if launch("test-wallet", "--earnings", "--series", *options).wait():
                         raise SystemExit("Withdrawal lifecycle failed")
                 if launch("monitor", app, "--once").wait():
                     raise SystemExit("Custody check failed")

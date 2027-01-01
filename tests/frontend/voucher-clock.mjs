@@ -35,7 +35,7 @@ async function inspect(query) {
   return JSON.parse(hexToString((await r.json()).reports[0].payload));
 }
 const vouchers = await inspect("@outputs/0");
-assert.equal(vouchers.length, 2);
+assert.equal(vouchers.length, 3);
 const output = await fetch(base + "/rpc", {
   method: "POST",
   headers: { "Content-Type": "application/json" },
@@ -45,7 +45,7 @@ const output = await fetch(base + "/rpc", {
     method: "cartesi_getOutput",
     params: {
       application: app,
-      output_index: toHex(BigInt(vouchers[1].output)),
+      output_index: toHex(BigInt(vouchers.at(-1).output)),
     },
   }),
 });
@@ -56,8 +56,8 @@ for (let i = 0; i < 160; i++) {
     "getCurrentSealedEpoch",
   );
   if (lower > last) {
-    console.log("Both voucher inputs passed Dave finality");
-    break;
+    console.log("All three voucher inputs passed Dave finality");
+    process.exit(0);
   }
   const standing = await read(tournament, "tournamentStanding");
   if (
@@ -65,7 +65,7 @@ for (let i = 0; i < 160; i++) {
     standing[0] === 1 &&
     standing[1] &&
     !/^0x0+$/.test(standing[3]) &&
-    advanced.size < 5
+    advanced.size < 12
   ) {
     assert.equal(
       (await inspect("?{}")).total,
@@ -83,3 +83,4 @@ for (let i = 0; i < 160; i++) {
   }
   await wait(5000);
 }
+throw Error("Timed out waiting for all three voucher inputs to finalize");

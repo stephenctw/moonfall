@@ -91,6 +91,50 @@ class Guest:
 class GuestLifecycle(unittest.TestCase):
     accounts = tuple(f"0x{i:040x}" for i in range(101, 107))
 
+    def test_two_wins_one_loss_withdraw_only_net_winnings(self):
+        wolf, player = self.accounts[1:3]
+        query = "?" + json.dumps({"who": player, "wallets": [wolf]})
+        # The wolf loses 2,100 twice and still needs a third stake.
+        messages = [
+            deposit(who, (7500 if i == 1 else 5000) * UNIT, i)
+            for i, who in enumerate(self.accounts)
+        ]
+        for room in ("first", "second", "third"):
+            game = completed(room, self.accounts, wolf_win=room == "third")
+            for actor, cmd in game.commands:
+                messages.append(request(actor, cmd, len(messages)))
+            messages.append(inspect(query))
+
+        for _ in range(2):
+            messages.append(request(player, withdrawal(300 * UNIT), len(messages)))
+        for amount in (3600 * UNIT + 1, 3600 * UNIT):
+            messages.append(request(wolf, withdrawal(amount), len(messages)))
+        messages.extend([inspect(query), inspect("@outputs/0"), inspect("@accounting")])
+        guest = Guest(messages).run()
+        first, second, third, replay, overdraw, paid, vouchers, totals = guest.reports
+        self.assertEqual(
+            [state["balances"][player] for state in (first, second, third, paid)],
+            [5300, 5600, 5300, 5000],
+        )
+        self.assertEqual(
+            [state["balances"][wolf] for state in (first, second, third, paid)],
+            [5400, 3300, 3600, 0],
+        )
+        self.assertEqual(guest.statuses.count("reject"), 2)
+        self.assertEqual(replay, {"error": "Invalid game input"})
+        self.assertEqual(overdraw, replay)
+        self.assertEqual(paid["nonce"], 1)
+        for row, who, amount in zip(vouchers, [player, wolf], [300, 3600], strict=True):
+            voucher = guest.outputs[row["output"]]
+            self.assertEqual(voucher["destination"], config()["token"])
+            self.assertEqual(
+                voucher["payload"], "0xa9059cbb" + who[2:].zfill(64) + f"{amount * UNIT:064x}"
+            )
+        self.assertEqual(totals["issued"], str(3900 * UNIT))
+        self.assertEqual(totals["profit"], str(1800 * UNIT))
+        self.assertEqual(totals["locked"], "0")
+        self.assertEqual(totals["difference"], "0")
+
     def test_player_and_operator_vouchers_with_a_live_second_room(self):
         first = completed("one", self.accounts)
         second = completed("two", self.accounts)

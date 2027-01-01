@@ -1,4 +1,6 @@
 // Local end-to-end provider test. Uses an unlocked Anvil development address.
+import { createPublicClient, http, parseAbi, parseEther } from "viem";
+import assets from "../../infrastructure/tokens/assets.json" with { type: "json" };
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -99,10 +101,29 @@ try {
       "Portal passed · wallet rejection, fractional L2 balance, account switch and nine manual Anvil deposits",
     );
   } else if (process.argv.includes("--earnings")) {
-    for (const [i, amount] of [
-      [2, "400"],
-      [9, "600"],
-    ]) {
+    const series = process.argv.includes("--series");
+    const chain = createPublicClient({
+      transport: http("http://127.0.0.1:6751/anvil"),
+    });
+    assert.equal(await chain.getChainId(), 31337);
+    const balance = (owner) =>
+      chain.readContract({
+        address: assets.token,
+        abi: parseAbi(["function balanceOf(address) view returns(uint256)"]),
+        functionName: "balanceOf",
+        args: [owner],
+      });
+    const withdrawals = series
+      ? [
+          [2, "300"],
+          [1, "26100"],
+          [9, "1800"],
+        ]
+      : [
+          [2, "400"],
+          [9, "600"],
+        ];
+    for (const [i, amount] of withdrawals) {
       await seat(i);
       await page
         .getByRole("button", {
@@ -139,12 +160,20 @@ try {
             : page.getByRole("button", { name: "Request withdrawal" })
         ).click();
         await claim.waitFor();
+        if (series && i !== 9)
+          await page
+            .locator(".funds summary")
+            .filter({
+              hasText: i === 2 ? "· 30000 available" : "· 0 available",
+            })
+            .waitFor();
         console.log("Requested voucher", i, amount);
       } else {
         await page
           .locator(".funds")
           .getByText(/Voucher #.*(Ready to claim|Executed)/)
           .waitFor({ timeout: 1200000 });
+        const before = await balance(accounts[i]);
         await claim.click();
         await page
           .locator(".funds [role=status],aside[role=alert]")
@@ -162,6 +191,8 @@ try {
           .filter({ hasText: "Already claimed" })
           .waitFor();
         assert.equal(await page.evaluate(() => window.requests), count);
+        if (series)
+          assert.equal(await balance(accounts[i]), before + parseEther(amount));
         console.log("Claimed voucher and blocked repeat", i, amount);
       }
     }
