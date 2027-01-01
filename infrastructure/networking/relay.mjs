@@ -1,3 +1,4 @@
+import { createCartesiClient } from "../cartesi/client.ts";
 // Loopback only. No transcripts, audio files or game commands.
 import { readArchive } from "../cartesi/archive.ts";
 import { canSpeak, canWhisper, canText, discussionEnds } from "./speech.mjs";
@@ -5,7 +6,7 @@ import { profileStore } from "./profiles.mjs";
 import { waitingRelay } from "./waiting.mjs";
 import { WebSocketServer, WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { hexToString, verifyMessage } from "viem";
+import { verifyMessage } from "viem";
 const app = process.env.VITE_APP;
 const origin = process.env.CHAT_ORIGIN;
 const nodeUrl = process.env.VITE_NODE_URL || "http://127.0.0.1:6751";
@@ -24,28 +25,27 @@ const server = new WebSocketServer({
 });
 // Bounded off-chain cache of the public membership needed after a settlement.
 const closed = new Map();
+async function practiceGame(room) {
+  const response = await fetch(`http://127.0.0.1:${port}/inspect`, {
+    method: "POST",
+    signal: AbortSignal.timeout(6000),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ game: room }),
+  });
+  const result = await response.json();
+  if (!response.ok || result.error) throw Error("Inspect unavailable");
+  return result;
+}
 async function inspect(room) {
   const prior = closed.get(room);
   if (prior && discussionEnds(prior) > Date.now() / 1000) return prior;
   closed.delete(room);
-  const response = app
-    ? await fetch(nodeUrl + "/inspect/" + app, {
-        method: "POST",
-        signal: AbortSignal.timeout(6000),
-        headers: { "Content-Type": "application/octet-stream" },
-        body: room,
-      })
-    : await fetch(`http://127.0.0.1:${port}/inspect`, {
-        method: "POST",
-        signal: AbortSignal.timeout(6000),
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ game: room }),
-      });
-  const result = await response.json();
   const game = app
-    ? JSON.parse(hexToString(result.reports[0].payload))
-    : result;
-  if (!response.ok || game.error) throw Error("Inspect unavailable");
+    ? await createCartesiClient(nodeUrl, app).inspect(
+        room,
+        AbortSignal.timeout(6000),
+      )
+    : await practiceGame(room);
   if (app && game.settled === true && game.id === room) {
     const archive = await readArchive(nodeUrl, app, game);
     const view = {

@@ -1,3 +1,5 @@
+import { addInput, getInputBox, wasOutputExecuted } from "./contracts.ts";
+import { createCartesiClient } from "./client.ts";
 import { checkHeartbeat, checkHealth, incidents } from "./incidents.mjs";
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 // Read-only by default. An explicit --submit authorizes timeout inputs only.
@@ -6,7 +8,6 @@ import {
   createWalletClient,
   http,
   parseAbi,
-  hexToString,
   stringToHex,
   isAddress,
 } from "viem";
@@ -36,10 +37,10 @@ if (monitor && submit)
 const once = process.argv.includes("--once");
 const rpc = createPublicClient({ chain, transport: http(url) });
 const abi = parseAbi([
-  "function addInput(address,bytes) returns(bytes32)",
-  "function getInputBox() view returns(address)",
+  addInput,
+  getInputBox,
   "function balanceOf(address) view returns(uint256)",
-  "function wasOutputExecuted(uint256) view returns(bool)",
+  wasOutputExecuted,
 ]);
 const read = (address, functionName, ...args) =>
   rpc.readContract({ address, abi, functionName, args });
@@ -77,20 +78,7 @@ const report = incidents({
   endpoint: monitor ? process.env.MOONFALL_ALERT_WEBHOOK : undefined,
 });
 let issue;
-async function inspect(body) {
-  const response = await fetch(base + "/inspect/" + app, {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    body,
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) throw Error("Inspect failed " + response.status);
-  const data = JSON.parse(
-    hexToString((await response.json()).reports[0].payload),
-  );
-  if (data.error) throw Error(data.error);
-  return data;
-}
+const { inspect } = createCartesiClient(base, app);
 // Only cache executions observed at a finalized block. The cache is a
 // performance hint for monitoring and never authorizes a game input.
 const checkpoint =
@@ -201,7 +189,7 @@ async function tick() {
   const visible = new Set();
   let assets;
   for (let page = 0; ; page++) {
-    const view = await inspect("?" + JSON.stringify({ page }));
+    const view = await inspect("?" + JSON.stringify({ page, deadlines: true }));
     assets = view.assets;
     if (
       assets.chain !== chain.id ||

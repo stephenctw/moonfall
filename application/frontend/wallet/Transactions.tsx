@@ -1,15 +1,16 @@
-import { chain } from "../deployment/deployment";
+import { translate } from "../messages";
+import { chain } from "../../../infrastructure/deployment/deployment";
 import { formatEther } from "viem";
 import { useEffect, useState } from "react";
-import type { Game } from "../../application/frontend/model";
-import { useChinese } from "../../application/frontend/Language";
+import type { Game } from "../model";
+import { useChinese } from "../Language";
 import {
   delayedTurn,
   entries,
   sync,
   pendingTx,
   reconcile,
-} from "./transactions";
+} from "../../../infrastructure/wallet/transactions";
 export function Transactions({
   who,
   room,
@@ -59,15 +60,18 @@ export function Transactions({
         <p className="lost-link" role="alert">
           {delayed.label} ·{" "}
           {delayed.stage === "Submitted"
-            ? zh
-              ? "尚未上鏈。請檢查 MetaMask 內的交易狀態，不要重複送出。"
-              : "Pending on L1. Check the existing transaction in MetaMask before retrying."
-            : zh
-              ? "已上鏈，等待 Cartesi 判定。請勿重送。"
-              : "Mined on L1. Waiting for Cartesi acceptance. Do not resubmit."}{" "}
-          {zh
-            ? "以輸入時間判定是否逾時。"
-            : "The input timestamp determines whether the move was on time."}
+            ? translate(
+                zh,
+                "Pending on L1. Check the existing transaction in MetaMask before retrying.",
+              )
+            : translate(
+                zh,
+                "Mined on L1. Waiting for Cartesi acceptance. Do not resubmit.",
+              )}{" "}
+          {translate(
+            zh,
+            "The input timestamp determines whether the move was on time.",
+          )}
         </p>
       )}
       {failed && (

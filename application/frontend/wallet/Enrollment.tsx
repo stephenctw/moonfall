@@ -1,9 +1,18 @@
-import { useChinese } from "../../application/frontend/Language";
-import { keepGasSeat, preparePublic } from "./signers";
-import { rpc } from "../wallet/client";
+import { translate } from "../messages";
+import { useChinese } from "../Language";
+import {
+  keepGasSeat,
+  preparePublic,
+} from "../../../infrastructure/sessions/signers";
+import { rpc } from "../../../infrastructure/wallet/client";
 import { formatEther, type LocalAccount } from "viem";
-import { gasUnits } from "../../application/economy";
-import { remote, app, unit, chain } from "../deployment/deployment";
+import { gasUnits } from "../../economy";
+import {
+  remote,
+  app,
+  unit,
+  chain,
+} from "../../../infrastructure/deployment/deployment";
 import { useRef, useState } from "react";
 
 export function Enrollment({
@@ -101,10 +110,8 @@ export function Enrollment({
           ref={dialog}
           aria-labelledby="sign-title"
         >
-          <small>{zh ? "本局首筆交易" : "First game transaction"}</small>
-          <h2 id="sign-title">
-            {zh ? "本局簽名方式" : "Signing for this game"}
-          </h2>
+          <small>{translate(zh, "First game transaction")}</small>
+          <h2 id="sign-title">{translate(zh, "Signing for this game")}</h2>
           <p>
             {zh ? (
               <>
@@ -130,7 +137,7 @@ export function Enrollment({
                 warn("");
               }}
             />
-            {zh ? "僅本局自動簽名" : "Auto-sign this game"}
+            {translate(zh, "Auto-sign this game")}
           </label>
           <p>
             {enabled
@@ -147,7 +154,7 @@ export function Enrollment({
               </p>
               {!draft ? (
                 <button disabled={working} onClick={generate}>
-                  {zh ? "建立單局手續費錢包" : "Create one-game gas wallet"}
+                  {translate(zh, "Create one-game gas wallet")}
                 </button>
               ) : (
                 <>
@@ -160,7 +167,7 @@ export function Enrollment({
                   </p>
                   <details>
                     <summary>
-                      {zh ? "顯示手續費錢包助記詞" : "Reveal gas wallet backup"}
+                      {translate(zh, "Reveal gas wallet backup")}
                     </summary>
                     <code>{draft.phrase}</code>
                   </details>
@@ -192,7 +199,7 @@ export function Enrollment({
           )}
           {error && <p role="alert">{error}</p>}
           <label>
-            {zh ? "備份密碼（選填）" : "Optional backup passphrase"}
+            {translate(zh, "Optional backup passphrase")}
             <input
               type="password"
               autoComplete="new-password"
@@ -214,14 +221,14 @@ export function Enrollment({
             }
             onClick={enroll}
           >
-            {zh ? "前往 MetaMask" : "Continue to MetaMask"}
+            {translate(zh, "Continue to MetaMask")}
           </button>
           <button
             disabled={working}
             className="quiet"
             onClick={() => dialog.current?.close()}
           >
-            {zh ? "取消" : "Cancel"}
+            {translate(zh, "Cancel")}
           </button>
         </dialog>
       )}

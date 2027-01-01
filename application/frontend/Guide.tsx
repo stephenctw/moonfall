@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useRef, useState } from "react";
 import { Language, useChinese } from "./Language";
 import { ChineseRules, PracticeRoles } from "./PracticeRoles";
@@ -151,7 +152,7 @@ export function Guide({
       </button>
       <dialog className="rulebook" ref={dialog} aria-labelledby="guide-title">
         <div className="bar">
-          <h2 id="guide-title">{zh ? "遊戲說明" : "How to play"}</h2>
+          <h2 id="guide-title">{translate(zh, "How to play")}</h2>
           <Language />
           <button
             className="quiet"
@@ -198,7 +199,7 @@ export function Guide({
               show(false);
             }}
           >
-            {zh ? "玩法" : "Overview"}
+            {translate(zh, "Overview")}
           </button>
           <button
             aria-pressed={!practice && expanded}
@@ -207,10 +208,10 @@ export function Guide({
               show(true);
             }}
           >
-            {zh ? "九人局" : "Pack rules"}
+            {translate(zh, "Pack rules")}
           </button>
           <button aria-pressed={practice} onClick={() => train(true)}>
-            {zh ? "角色練習" : "Role practice"}
+            {translate(zh, "Role practice")}
           </button>
         </div>
         {practice ? (

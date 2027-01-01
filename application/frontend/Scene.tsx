@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useChinese, rolesZh } from "./Language";
 import { useEffect, useState } from "react";
 import { usePlayerName } from "../../infrastructure/networking/players";
@@ -35,13 +36,11 @@ export function Vision({ g, who }: { g: Game; who: string }) {
                       : answer === "W"
                         ? " is a wolf"
                         : " is on the village side")
-                : zh
-                  ? "無法讀取結果"
-                  : "Unreadable report",
+                : translate(zh, "Unreadable report"),
             );
         })
         .catch(() => {
-          if (active) set(zh ? "查驗結果暫時無法取得" : "Report unavailable");
+          if (active) set(translate(zh, "Report unavailable"));
         });
     return () => {
       active = false;
@@ -49,7 +48,7 @@ export function Vision({ g, who }: { g: Game; who: string }) {
   }, [g.turn, who, zh]);
   return g.phase === "vote" && report ? (
     <p>
-      {zh ? "私人查驗結果" : "Private vision"} · {report}
+      {translate(zh, "Private vision")} · {report}
     </p>
   ) : null;
 }
@@ -97,30 +96,22 @@ export function Scene({ g }: { g: Game }) {
   if (g.phase === "closed" && g.result.roles)
     return (
       <section className="reveal">
-        <small>{zh ? "最終身分揭曉" : "Final reveal"}</small>
+        <small>{translate(zh, "Final reveal")}</small>
         <h2>
           {g.result.winner === "wolf"
-            ? zh
-              ? "狼人獲勝"
-              : "The pack takes the village"
+            ? translate(zh, "The pack takes the village")
             : g.result.winner === "village"
-              ? zh
-                ? "好人獲勝"
-                : "The village survives"
-              : zh
-                ? "驗證報告"
-                : "Audit report"}
+              ? translate(zh, "The village survives")
+              : translate(zh, "Audit report")}
         </h2>
         <div className="bar">
           {Object.keys(g.keys).map((p, i) => (
             <span key={p} style={{ animationDelay: i * 120 + "ms" }}>
               {name(p)} ·{" "}
               {p === g.moderator
-                ? zh
-                  ? "主持人"
-                  : "Moderator"
+                ? translate(zh, "Moderator")
                 : ((zh ? rolesZh : labels)[g.result.roles![p]] ??
-                  (zh ? "未知" : "Unknown"))}
+                  translate(zh, "Unknown"))}
             </span>
           ))}
         </div>
@@ -130,7 +121,7 @@ export function Scene({ g }: { g: Game }) {
     <>
       {g.capacity === 9 && (
         <details>
-          <summary>{zh ? "九人局 · 夜間能力" : "Pack · Night powers"}</summary>
+          <summary>{translate(zh, "Pack · Night powers")}</summary>
           {zh ? (
             "兩名狼人共用一次襲擊，以 InputBox 收到的第一個有效指令為準。預言家能查驗陣營。女巫各有一瓶解藥與毒藥，每晚限用一瓶，不可自救。獵人中毒不能開槍。狼人淘汰所有平民或所有神職即獲勝。好人須淘汰兩名狼人。"
           ) : (

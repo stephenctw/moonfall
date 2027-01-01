@@ -1,31 +1,23 @@
-import { useChinese, rolesZh, phasesZh } from "./Language";
+import { translate } from "./messages";
+import { rolesZh, phasesZh } from "./Language";
 import { DemoBalance, DemoFunding, DemoPool } from "./DemoFunding";
-import { lastWords } from "../../infrastructure/networking/speech.mjs";
 import { PackTurn } from "./PackTurn";
 import { CartesiCredit } from "./CartesiCredit";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { DemoMenu, titles } from "./DemoMenu";
 import { Report } from "./DemoReport";
 import { Guide } from "./Guide";
 import { PlayerNames } from "../../infrastructure/networking/players";
-import {
-  decision,
-  humanSeats,
-  practice,
-  type Mode,
-  type Snapshot,
-} from "./bots";
+import { type Mode } from "./bots";
 import { Deadline } from "./Deadline";
-import { consensus, inspect } from "../../infrastructure/cartesi/network";
-import { rpc } from "../../infrastructure/wallet/client";
 
 import { Ambience, Scene, Vision, actions, labels } from "./Scene";
 import { Alerts } from "./Alerts";
 import { role } from "./crypto";
 import { Village } from "./Village";
-import { DemoChat, useDiscussion } from "./DemoChat";
+import { DemoChat } from "./DemoChat";
 import { Replay } from "./Review";
-import type { Game } from "./model";
+import { useDevnetMatch } from "./useDevnetMatch";
 
 const phases: Record<string, string> = {
   draw: "Drawing the moderator",
@@ -54,153 +46,37 @@ function Match({
   restart: () => void;
   leave: () => void;
 }) {
-  const [progress, update] = useState("");
-  const [session] = useState(() => practice(mode, chosen, update, capacity));
-  const [snapshot, show] = useState<Snapshot>();
-  const [now, tick] = useState(0);
-  const [chain, status] = useState("");
-  const [error, fail] = useState("");
-  const [busy, wait] = useState(false);
-  const [secret, unlock] = useState("");
-  const [target, pick] = useState("");
-  const chat = useDiscussion(snapshot);
-  const g = snapshot?.game;
-  const zh = useChinese();
-  const name = (p: string) => snapshot?.names[p] ?? p;
-  const expired = !!g && now >= g.deadline;
-  const discussing = g?.phase === "vote" && now < g.vote_opens;
-  const who = g && !expired && !discussing ? decision(g, mode) : undefined;
-  const farewell =
-    g && lastWords(g).find((p: string) => humanSeats(g, mode).includes(p));
-  const closed = g?.phase === "closed";
-  useEffect(() => {
-    if (!g || !snapshot || error) return;
-    let active = true;
-    async function poll(game: Game, current: Snapshot) {
-      try {
-        if (closed) {
-          const message = await consensus(game);
-          if (active) status(message);
-        } else {
-          const time = Number((await rpc.getBlock()).timestamp);
-          if (!active) return;
-          tick(time);
-          if (time >= game.deadline && !busy && !progress) {
-            const updated = await inspect(game.id, game);
-            if (
-              active &&
-              (updated.turn !== game.turn || updated.phase !== game.phase)
-            )
-              show({ ...current, game: updated });
-          }
-        }
-      } catch {
-        if (active && closed) status("Consensus unavailable");
-      }
-    }
-    const check = () => void poll(g, snapshot);
-    check();
-    const timer = setInterval(check, closed ? 10000 : 2000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [g, snapshot, closed, error, busy, progress]);
-  useEffect(() => {
-    let active = true;
-    session
-      .start()
-      .then((s) => {
-        if (active) show(s);
-      })
-      .catch((e) => {
-        if (active) fail(String(e));
-      });
-    return () => {
-      active = false;
-      session.dispose();
-    };
-  }, [session]);
-  useEffect(() => {
-    if (
-      discussing ||
-      !snapshot ||
-      closed ||
-      expired ||
-      who ||
-      error ||
-      chat.talking ||
-      busy
-    )
-      return;
-    const timer = setTimeout(
-      () =>
-        session
-          .next(snapshot)
-          .then(show)
-          .catch((e) => fail(String(e))),
-      farewell
-        ? 15000
-        : mode === "cheat" || mode === "wrongVillager"
-          ? 850
-          : 550,
-    );
-    return () => clearTimeout(timer);
-  }, [
-    session,
+  const {
+    progress,
     snapshot,
-    closed,
-    expired,
-    who,
+    now,
+    chain,
     error,
-    mode,
-    discussing,
-    chat.talking,
+    fail,
     busy,
-  ]);
-  useEffect(() => {
-    if (mode !== "solo" || !g || !who || secret) return;
-    let active = true;
-    role(g, who)
-      .then((value) => {
-        if (active) unlock(value);
-      })
-      .catch((e) => {
-        if (active) fail(String(e));
-      });
-    return () => {
-      active = false;
-    };
-  }, [mode, g, who, secret]);
-
-  async function submit(value?: string) {
-    if (!snapshot || busy) return;
-    wait(true);
-    if (mode === "duo") unlock("");
-    pick("");
-    try {
-      show(await session.next(snapshot, value));
-    } catch (e) {
-      fail(String(e));
-    } finally {
-      wait(false);
-    }
-  }
-  const options =
-    g && who && secret
-      ? g.phase === "vote"
-        ? g.candidates
-        : g.capacity !== 9 && actions[secret]
-          ? g.alive.filter((p) => p !== who)
-          : []
-      : [];
-  const humans = g ? humanSeats(g, mode) : [];
+    secret,
+    unlock,
+    target,
+    pick,
+    chat,
+    g,
+    zh,
+    name,
+    expired,
+    discussing,
+    who,
+    farewell,
+    closed,
+    submit,
+    options,
+    humans,
+  } = useDevnetMatch(mode, chosen, capacity);
   return (
     <PlayerNames.Provider value={snapshot?.names ?? {}}>
       <main className="demo">
         <header>
           <button className="back" onClick={leave}>
-            {zh ? "← 返回大廳" : "← Back to lobby"}
+            {translate(zh, "← Back to lobby")}
           </button>
           {g?.capacity === 9 && <Guide demo pack />}
           <Ambience />
@@ -266,9 +142,10 @@ function Match({
                   </small>
                   {chat.talking && !who && (
                     <p>
-                      {zh
-                        ? "投票前，先聽聽大家的意見。"
-                        : "Hear the village out before the votes come in."}
+                      {translate(
+                        zh,
+                        "Hear the village out before the votes come in.",
+                      )}
                     </p>
                   )}
                   {closed ? (
@@ -279,21 +156,17 @@ function Match({
                         className="quiet"
                         onClick={restart}
                       >
-                        {zh ? "再玩一局" : "Rematch"}
+                        {translate(zh, "Rematch")}
                       </button>
                     </>
                   ) : expired ? (
-                    <p>
-                      {zh ? "等待處理逾時…" : "Waiting for the timeout keeper…"}
-                    </p>
+                    <p>{translate(zh, "Waiting for the timeout keeper…")}</p>
                   ) : discussing ? (
                     <>
                       <h2>
-                        {zh
-                          ? "討論嫌疑人 · 距離投票還有 "
-                          : "Discuss suspects · Vote in "}
+                        {translate(zh, "Discuss suspects · Vote in ")}
                         {g.vote_opens - now}
-                        {zh ? " 秒" : "s"}
+                        {translate(zh, "s")}
                       </h2>
                       {mode === "solo" &&
                         secret === "S" &&
@@ -310,9 +183,9 @@ function Match({
                         {zh ? "輪到" + name(who) : name(who) + "’s turn"}
                       </h2>
                       {busy ? (
-                        <p>{zh ? "送出行動中…" : "Submitting move…"}</p>
+                        <p>{translate(zh, "Submitting move…")}</p>
                       ) : !secret && mode === "solo" ? (
-                        <p>{zh ? "正在讀取身分…" : "Reading your role…"}</p>
+                        <p>{translate(zh, "Reading your role…")}</p>
                       ) : !secret ? (
                         <>
                           <p>
@@ -330,7 +203,7 @@ function Match({
                                 .catch((e) => fail(String(e)))
                             }
                           >
-                            {zh ? "查看我的身分" : "Show my role"}
+                            {translate(zh, "Show my role")}
                           </button>
                         </>
                       ) : (
@@ -359,9 +232,10 @@ function Match({
                                       ? "選擇另一名存活玩家進行襲擊。"
                                       : actions[secret] +
                                         " · Choose another living player."
-                                    : zh
-                                      ? "送出 Noop 以隱藏身分並跳過行動。"
-                                      : "Submit Noop to pass without revealing your role."}
+                                    : translate(
+                                        zh,
+                                        "Submit Noop to pass without revealing your role.",
+                                      )}
                               </p>
                               {options.length > 0 && (
                                 <select
@@ -370,7 +244,7 @@ function Match({
                                   onChange={(e) => pick(e.target.value)}
                                 >
                                   <option value="">
-                                    {zh ? "選擇玩家" : "Choose a player"}
+                                    {translate(zh, "Choose a player")}
                                   </option>
                                   {options.map((p) => (
                                     <option key={p} value={p}>
@@ -384,9 +258,7 @@ function Match({
                                 onClick={() => submit(target)}
                               >
                                 {g.phase === "vote"
-                                  ? zh
-                                    ? "公開投票"
-                                    : "Cast public vote"
+                                  ? translate(zh, "Cast public vote")
                                   : zh && actions[secret]
                                     ? "襲擊"
                                     : (actions[secret] ?? "Noop")}
@@ -402,15 +274,11 @@ function Match({
                         {g.phase === "check"
                           ? g.victim
                             ? g.fallen.map(name).join(", ") +
-                              (zh ? " 出局" : " eliminated")
-                            : zh
-                              ? "全員生還"
-                              : "Everyone survived"
+                              translate(zh, " eliminated")
+                            : translate(zh, "Everyone survived")
                           : g.stage === "ballot" &&
                               ["night", "resolve"].includes(g.phase)
-                            ? zh
-                              ? "投票結算中"
-                              : "Resolving the vote"
+                            ? translate(zh, "Resolving the vote")
                             : (zh ? phasesZh : phases)[g.phase]}
                       </h2>
                       {farewell ? (

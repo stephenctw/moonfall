@@ -53,7 +53,7 @@ A first ballot can have a discussion window. The guest rejects votes before `vot
 }
 ```
 
-1. [Controls.tsx](../application/frontend/Controls.tsx) calls `play("vote", target)`. [main.tsx](../application/frontend/main.tsx) adds the current room and turn. The zero stake and fee here mean voting charges no new stake.
+1. [Controls.tsx](../application/frontend/Controls.tsx) calls `play("vote", target)`. [gameActions.ts](../application/frontend/gameActions.ts) adds the current room and turn. The zero stake and fee here mean voting charges no new stake.
 2. [network.ts](../infrastructure/cartesi/network.ts) submits a wallet command to InputBox. The [Rollups adapter](../infrastructure/cartesi/rollups.py) receives sender and timestamp metadata.
 3. [Registry.advance](../application/backend/registry.py) checks who sent the action and whether the turn is current. An authorized temporary signer acts for its registered seat. The registry works on a copy so a rejected vote leaves the original game intact.
 4. [Game.play](../application/backend/game.py) checks that the player is alive, has not voted yet and selected an eligible target. The final vote triggers elimination or a runoff. Daytime votes are public. Night moves use encrypted boxes.
@@ -70,7 +70,7 @@ A first ballot can have a discussion window. The guest rejects votes before `vot
 
 ## Trying your changes on a chain
 
-Follow [Local Cartesi and MetaMask](../README.md#local-cartesi-and-metamask) when you want wallet and token behavior. Python changes and changes to the shared session policy require a fresh machine build. A running deployment keeps its original image. Preserve the old snapshot and serve the matching UI for any active games. See [operations and recovery](operations.md) before deploying publicly.
+Follow [Local Cartesi and MetaMask](manual.md#local-cartesi-and-metamask) when you want wallet and token behavior. Python changes and changes to the shared session policy require a fresh machine build. A running deployment keeps its original image. Preserve the old snapshot and serve the matching UI for any active games. See [operations and recovery](operations.md) before deploying publicly.
 
 ## Follow one move through Devnet
 
@@ -90,4 +90,20 @@ node_modules/.bin/node --test tests/frontend/pack.test.mjs tests/frontend/speech
 The rule matrix enumerates survivor combinations, attack priority, legal potion and shot outcomes, and invalid targets. The registry tests submit encrypted commands through the normal game entry point. The wallet integration test generates browser orders, passes them to Python and challenges a completed game. Use `./start test` for the full local suite and `./start devnet --test` for actual InputBox transactions on local Anvil.
 
 
-Pack economics are in [pack-economy.json](../application/backend/pack-economy.json). The Python guest calculates returns in [rewards.py](../application/backend/rewards.py). The room form and relay use [economy.ts](../application/economy.ts). The gas allowance is a client estimate and the guest checks the declared margin. Update examples and expected amounts together when tuning payouts. Rebuild the image before accepting paid games.
+Pack economics are in [economy.json](../application/backend/economy.json). The Python guest calculates returns in [rewards.py](../application/backend/rewards.py). The room form and relay use [economy.ts](../application/economy.ts). The gas allowance is a client estimate and the guest checks the declared margin. Update examples and expected amounts together when tuning payouts. Rebuild the image before accepting paid games.
+
+## Finding the right module
+
+| Change | Primary files |
+| --- | --- |
+| Page composition | [App](../application/frontend/App.tsx), [LobbyPage](../application/frontend/LobbyPage.tsx), [RoomPage](../application/frontend/RoomPage.tsx) |
+| Room refresh and reconnect | [useGameConnection](../application/frontend/useGameConnection.ts), [useRooms](../application/frontend/useRooms.tsx) |
+| Reservations | [Signed terms](../infrastructure/networking/reservation.ts), [waiting relay](../infrastructure/networking/waiting.mjs), [waiting room](../application/frontend/lobby/Waiting.tsx) |
+| Reusable Cartesi reads | [Client](../infrastructure/cartesi/client.ts), [contracts](../infrastructure/cartesi/contracts.ts) |
+| Token transfers | [Wallet UI](../application/frontend/wallet/Funds.tsx), [transfer and proof checks](../infrastructure/tokens/transfers.ts) |
+| Guest input authorization and credits | [Commands](../application/backend/commands.py), [settlement](../application/backend/settlement.py) |
+| Translations and styles | [English keys and Traditional Chinese strings](../application/frontend/messages.ts), [styles](../application/frontend/styles/) |
+
+Change shared stake limits, fees and gas assumptions in [economy.json](../application/backend/economy.json). Keep the guest and frontend revisions aligned. For any incompatible change, preserve a verifier for the old format and update the relevant protocol, rules or economy revision. The deployment manifest records these versions with its machine hash. Rebuild and redeploy matching components.
+
+Run `./start docs` after changing payout examples or the interactive guide. It refreshes the Markdown payout tables and prints the HTML guide to PDF with Chromium. Check the edited narrative and interactive examples too. Use `./start docs --check` to check the generated tables without writing files.

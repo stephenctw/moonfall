@@ -1,8 +1,9 @@
+import { consensusAbi } from "../cartesi/contracts.ts";
+import { createCartesiClient } from "../cartesi/client.ts";
 import {
   keccak256,
   parseAbi,
   parseEventLogs,
-  toHex,
   type Address,
   type Hash,
   type TransactionReceipt,
@@ -208,18 +209,7 @@ export async function sync(tx: Tx) {
   }
   const index = BigInt(tx.index);
   if (tx.stage !== "Accepted") {
-    const response = await fetch(nodeUrl + "/rpc", {
-      method: "POST",
-      signal: AbortSignal.timeout(10000),
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "cartesi_getInput",
-        params: { application: app, input_index: toHex(index) },
-      }),
-    });
-    const input = (await response.json()).result?.data;
+    const input = await createCartesiClient(nodeUrl, app).getInput(index);
     if (
       input?.transaction_hash?.toLowerCase() !== tx.hash.toLowerCase() ||
       BigInt(input.index) !== index
@@ -239,16 +229,12 @@ export async function sync(tx: Tx) {
   }
   const validator: Address = await rpc.readContract({
     address: app,
-    abi: parseAbi([
-      "function getOutputsMerkleRootValidator() view returns(address)",
-    ]),
+    abi: consensusAbi,
     functionName: "getOutputsMerkleRootValidator",
   });
   const ok = await rpc.readContract({
     address: validator,
-    abi: parseAbi([
-      "function wasInputFinalized(address,uint256,uint256) view returns(bool)",
-    ]),
+    abi: consensusAbi,
     functionName: "wasInputFinalized",
     args: [app, index, BigInt(tx.block!)],
   });

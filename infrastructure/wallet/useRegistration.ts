@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { usePolling } from "../../application/frontend/usePolling";
+import { useState } from "react";
 import { app } from "../deployment/deployment";
 import { checkNode } from "../cartesi/safety";
 import { rpc } from "./client";
@@ -22,44 +23,20 @@ export function useRegistration(gas: number, rate: number, capacity = 6) {
   const [lag, setLag] = useState<number>();
   // Preserve the manual floor when the live quote drops.
   const [quote, quoteGas] = useState(0);
-  useEffect(() => {
-    if (!app) return;
-    let live = true;
-    const refresh = () =>
-      rpc
-        .getGasPrice()
-        .then((v) => {
-          if (live) quoteGas(Number(v) / 1e9);
-        })
-        .catch(() => {
-          if (live) quoteGas(-1);
-        });
-    refresh();
-    const timer = setInterval(refresh, 30000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, []);
-  useEffect(() => {
-    if (!app) return;
-    let active = true;
-    const refresh = () =>
-      checkNode()
-        .then((v) => {
-          if (active) setLag(v);
-        })
-        .catch(() => {
-          if (active) setLag(undefined);
-        });
-    refresh();
-    const timer = setInterval(refresh, 15000);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, []);
-
+  usePolling(
+    app ? "gas" : null,
+    30000,
+    () => rpc.getGasPrice(),
+    (v) => quoteGas(Number(v) / 1e9),
+    () => quoteGas(-1),
+  );
+  usePolling(
+    app ? "node" : null,
+    15000,
+    () => checkNode(),
+    setLag,
+    () => setLag(undefined),
+  );
   const reserveFor = (size: number) =>
     estimateGasReserve(gas, quote, rate, size).reserve;
   const { budget, reserve } = estimateGasReserve(gas, quote, rate, capacity);

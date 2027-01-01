@@ -71,6 +71,14 @@ case "${1:-devnet}" in
    playwright install chromium --only-shell
    unset VITE_APP VITE_CHAIN_ID VITE_RPC_URL VITE_NODE_URL VITE_CHAT_URL
    exec python3 -m tests.backend.browser --record ;;
+ docs)
+   shift
+   prepare_python
+   python3 -m scripts.docs "$@"
+   if [[ ${1:-} != --check ]]; then
+     playwright install chromium --only-shell
+     node scripts/guide.mjs
+   fi ;;
  storage-test)
    shift
    prepare_python
@@ -152,5 +160,5 @@ case "${1:-devnet}" in
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL VITE_OPERATOR
    export VITE_APP="${2:?Pass the local application address}"
    with_chat vite application/frontend --mode devnet --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-portal|--test-wallet|--test-lifecycle|--test-dispute]|test-wallet|test-devnet|record|storage-test|playground [village|dishonest|timeout|pack]|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify-match ROOM_OR_FILE|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+ *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-portal|--test-wallet|--test-lifecycle|--test-dispute]|test-wallet|test-devnet|record|docs [--check]|storage-test|playground [village|dishonest|timeout|pack]|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify-match ROOM_OR_FILE|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac

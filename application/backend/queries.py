@@ -38,12 +38,24 @@ def lobby(state, query):
         and all(isinstance(k, str) for k in watch)
     )
     games = state.games.values()
+    if query.get("deadlines"):
+        # No wallet scans or room histories for the keeper. Use a larger page
+        # of compact rows so the response remains bounded.
+        limit = 128
+        rows = islice(games, page * limit, (page + 1) * limit)
+        return {
+            "pageSize": limit,
+            "total": len(games),
+            "assets": state.assets.settings if state.assets else None,
+            "games": [
+                {"id": g.id, "phase": g.phase, "turn": g.turn, "deadline": g.deadline}
+                for g in rows
+            ],
+        }
 
-    def mine():
-        return (g for g in games if who in g.keys)
-
-    total = sum(1 for _ in mine()) if query.get("mine") else len(games)
-    listed = mine() if query.get("mine") else games
+    members = [g for g in games if who in g.keys] if who else []
+    total = len(members) if query.get("mine") else len(games)
+    listed = members if query.get("mine") else games
     page = min(page, max(0, (total - 1) // PAGE_SIZE))
     rooms = islice(listed, page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
     assets = state.assets
@@ -74,7 +86,7 @@ def lobby(state, query):
         else {},
         "withdrawals": {who: records[max(0, end - PAGE_SIZE) : end][::-1]},
         "nonce": len(records),
-        "locked": sum(g.locked(who) for g in mine() if not g.result),
+        "locked": sum(g.locked(who) for g in members if not g.result),
         # Returning wallets need their rooms even when another seat is acting
         # and the room is beyond the currently visible lobby page.
         "resume": [
@@ -86,7 +98,7 @@ def lobby(state, query):
             }
             for g in nsmallest(
                 5,
-                (g for g in mine() if not g.result),
+                (g for g in members if not g.result),
                 key=lambda g: (who not in g.pending, g.deadline),
             )
         ]
@@ -96,7 +108,7 @@ def lobby(state, query):
             summary(g)
             for g in nsmallest(
                 PAGE_SIZE,
-                (g for g in mine() if who in g.pending),
+                (g for g in members if who in g.pending),
                 key=lambda g: g.deadline,
             )
         ],

@@ -1,18 +1,19 @@
-import type { Game } from "../../application/frontend/model";
-import { useChinese, localMessage } from "../../application/frontend/Language";
-import { teammate, wolfMessage } from "../../application/frontend/crypto";
+import { translate } from "../messages";
+import type { Game } from "../model";
+import { useChinese, localMessage } from "../Language";
+import { teammate, wolfMessage } from "../crypto";
 import {
   canText,
   canSpeak,
   canWhisper,
   lastWords,
   discussionEnds,
-} from "./speech.mjs";
-import { app, chatUrl } from "../deployment/deployment";
+} from "../../../infrastructure/networking/speech.mjs";
+import { app, chatUrl } from "../../../infrastructure/deployment/deployment";
 import { useEffect, useRef, useState } from "react";
 import { stringToHex } from "viem";
-import { provider } from "../wallet/client";
-import { usePlayerName } from "./players";
+import { provider } from "../../../infrastructure/wallet/client";
+import { usePlayerName } from "../../../infrastructure/networking/players";
 
 type Line = { actor: string; text: string };
 
@@ -221,29 +222,25 @@ export function Chat({
       <div className="bar">
         <h2>
           {closed
-            ? zh
-              ? "賽後討論"
-              : "Post-game discussion"
-            : zh
-              ? "村莊聊天室"
-              : "Village chat"}
+            ? translate(zh, "Post-game discussion")
+            : translate(zh, "Village chat")}
         </h2>
         <button onClick={join}>{localMessage(state, zh)}</button>
       </div>
       <p>
         {closed
-          ? (zh
-              ? "僅限文字，主持人唯讀 · "
-              : "Text only · Moderator read-only · ") +
+          ? translate(zh, "Text only · Moderator read-only · ") +
             Math.max(0, discussionEnds(game) - now) +
             "s"
           : moderator
-            ? zh
-              ? "主持人只能閱讀與聆聽，麥克風已停用。"
-              : "Moderator · Read and listen only. Your microphone is disabled."
-            : zh
-              ? "鏈下聊天，文字與語音由伺服器即時轉送。"
-              : "Off-chain · The server relays live text and audio to room members."}
+            ? translate(
+                zh,
+                "Moderator · Read and listen only. Your microphone is disabled.",
+              )
+            : translate(
+                zh,
+                "Off-chain · The server relays live text and audio to room members.",
+              )}
       </p>
       {error && <p>{error}</p>}
       {state === "Leave chat" && (
@@ -273,7 +270,7 @@ export function Chat({
               }}
             >
               <h3>
-                {zh ? "狼人密談" : "Private wolf chat"} · {name(mate)}
+                {translate(zh, "Private wolf chat")} · {name(mate)}
               </h3>
               {privateLines.map((l, i) => (
                 <p key={i}>
@@ -281,12 +278,12 @@ export function Chat({
                 </p>
               ))}
               <input
-                aria-label={zh ? "狼人訊息" : "Wolf message"}
+                aria-label={translate(zh, "Wolf message")}
                 maxLength={180}
                 value={draft}
                 onChange={(e) => compose(e.target.value)}
               />
-              <button>{zh ? "傳送密語" : "Send privately"}</button>
+              <button>{translate(zh, "Send privately")}</button>
             </form>
           )}
           {!allowed ? (
@@ -301,12 +298,12 @@ export function Chat({
                     : "Listen to village"}
               </button>
             ) : (
-              <p>{zh ? "村莊聊天 · 只能聆聽" : "Village chat · Listen only"}</p>
+              <p>{translate(zh, "Village chat · Listen only")}</p>
             )
           ) : (
             <>
               {lastWords(game).includes(who) && (
-                <p>{zh ? "你的遺言" : "Your last words"}</p>
+                <p>{translate(zh, "Your last words")}</p>
               )}
               <form
                 onSubmit={(event) => {
@@ -318,13 +315,13 @@ export function Chat({
                 }}
               >
                 <input
-                  aria-label={zh ? "聊天訊息" : "Chat message"}
-                  placeholder={zh ? "傳訊息到村莊" : "Message the village"}
+                  aria-label={translate(zh, "Chat message")}
+                  placeholder={translate(zh, "Message the village")}
                   maxLength={400}
                   value={text}
                   onChange={(e) => edit(e.target.value)}
                 />
-                <button disabled={!text.trim()}>{zh ? "傳送" : "Send"}</button>
+                <button disabled={!text.trim()}>{translate(zh, "Send")}</button>
               </form>
               {!closed && (
                 <button onClick={speak}>

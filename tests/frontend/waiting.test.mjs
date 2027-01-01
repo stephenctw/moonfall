@@ -356,3 +356,17 @@ test("room language is signed and must match on join", async (t) => {
   assert.equal(await b.send("join", { language: "en" }), false);
   assert.ok(await b.send("join", { language: "zh-Hant" }));
 });
+
+test("rejected joins preserve all ready votes and the host can begin", async (t) => {
+  const connect = setup(t),
+    host = connect();
+  assert.ok(await host.send("create"));
+  for (let i = 1; i < 6; i++) assert.ok(await connect().send("join"));
+  await host.readyAll();
+  const before = structuredClone(host.room());
+  for (const peer of [connect(), host]) {
+    assert.equal(await peer.send("join"), false);
+    assert.deepEqual(peer.room(), before);
+  }
+  assert.ok(await host.send("begin"));
+});

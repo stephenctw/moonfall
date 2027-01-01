@@ -56,36 +56,4 @@ export function incidents({
   };
 }
 
-export async function checkHealth({
-  app,
-  block,
-  base,
-  remote,
-  request = fetch,
-}) {
-  const response = await request(base + "/rpc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(10000),
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "cartesi_getApplication",
-      params: { application: app },
-    }),
-  });
-  if (!response.ok) throw Error("Node status unavailable");
-  const info = (await response.json()).result?.data;
-  if (
-    info?.iapplication_address?.toLowerCase() !== app.toLowerCase() ||
-    info.status !== "OK" ||
-    !info.enabled ||
-    info.last_input_check_block == null
-  )
-    throw Error("Node unhealthy");
-  const lag = block.number - BigInt(info.last_input_check_block);
-  if (remote && Math.abs(Date.now() / 1000 - Number(block.timestamp)) > 90)
-    throw Error("Stale RPC head");
-  if (lag > (remote ? 3n : 30n)) throw Error("Input scan lag");
-  return Number(lag < 0n ? 0n : lag);
-}
+export { checkHealth } from "./client.ts";

@@ -436,7 +436,7 @@ test("cancelled transactions unlock the action and speed-ups track their own rec
 });
 test("gas return accounts for transfer cost and never spends more than the balance", async () => {
   const { returnValue } = await server.ssrLoadModule(
-    "/infrastructure/sessions/GasReturn.tsx",
+    "/application/frontend/wallet/GasReturn.tsx",
   );
   assert.equal(returnValue(50000n, 2n), 8000n);
   assert.throws(() => returnValue(42000n, 2n));
@@ -476,7 +476,7 @@ test("after reload only a mined replacement for the original sender and nonce cl
 
 test("voucher preview checks destination, amount, finality, proof and execution before prompting", async (t) => {
   const { claim } = await server.ssrLoadModule(
-    "/infrastructure/tokens/Funds.tsx",
+    "/infrastructure/tokens/transfers.ts",
   );
   const { token, chain } = await server.ssrLoadModule(
     "/infrastructure/deployment/deployment.ts",

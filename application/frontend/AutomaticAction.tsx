@@ -1,3 +1,6 @@
+import { translate } from "./messages";
+import type { Action } from "./model";
+import { useChinese, localMessage } from "./Language";
 import { useEffect, useState } from "react";
 import { automaticPayload, labels, type Automatic } from "./automatic";
 import { type Game } from "./model";
@@ -18,7 +21,7 @@ export function AutomaticAction({
   who: string;
   busy: boolean;
   action: Automatic;
-  play: (action: string, value?: unknown) => Promise<boolean>;
+  play: (action: Action, value?: unknown) => Promise<boolean>;
 }) {
   const key = ["moonfall-setup", app, g.id, g.keys[who], g.turn, action].join(
     "/",
@@ -61,27 +64,41 @@ export function AutomaticAction({
     const timer = setTimeout(() => change("retry"), 30000);
     return () => clearTimeout(timer);
   }, [state]);
-  const label = labels[action];
+  const zh = useChinese();
+  const label = localMessage(labels[action], zh);
   if (state === "retry" && app && inFlight(who, action + " · " + g.id, g.turn))
     return (
       <p role="status">
-        Waiting for the existing {label} transaction. Check Wallet activity.
+        {zh
+          ? `等待「${label}」交易確認。請檢查錢包紀錄。`
+          : `Waiting for the existing ${label} transaction. Check Wallet activity.`}
       </p>
     );
   if (state === "retry")
     return (
       <>
-        <p>Check for an existing {label} transaction before retrying.</p>
-        <button onClick={submit}>Retry {label}</button>
+        <p>
+          {zh
+            ? `重試前請檢查是否已送出「${label}」交易。`
+            : `Check for an existing ${label} transaction before retrying.`}
+        </p>
+        <button onClick={submit}>
+          {translate(zh, "Retry ")}
+          {label}
+        </button>
       </>
     );
   return (
     <p role="status">
       {state === "pending"
-        ? "Waiting for game state…"
+        ? localMessage("Waiting for game state…", zh)
         : app && !sessionFor(g, who)
-          ? "Approve " + label + " in MetaMask."
-          : "Submitting " + label + "…"}
+          ? zh
+            ? `請在 MetaMask 確認「${label}」。`
+            : "Approve " + label + " in MetaMask."
+          : zh
+            ? `正在送出「${label}」…`
+            : "Submitting " + label + "…"}
     </p>
   );
 }

@@ -1,3 +1,4 @@
+import { inputBoxAbi } from "./contracts.ts";
 import {
   createWalletClient,
   http,
@@ -219,7 +220,7 @@ export async function submitMoves(
       wallet.writeContract({
         account: actor as Address,
         address: inputBox,
-        abi: parseAbi(["function addInput(address,bytes) returns(bytes32)"]),
+        abi: inputBoxAbi,
         functionName: "addInput",
         args: [app!, stringToHex(JSON.stringify(input))],
       });

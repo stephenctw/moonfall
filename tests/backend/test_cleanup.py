@@ -170,3 +170,21 @@ class CleanupTests(MatchCase):
             )
         finally:
             self.state.db.close()
+
+    def test_deadline_pages_match_full_views_without_wallet_data(self):
+        state = Registry(config())
+        for n in range(135):
+            room = deepcopy(self.game)
+            room.id = str(n)
+            state.games[room.id] = room
+        pages = [
+            state.inspect("?" + json.dumps({"deadlines": True, "page": n}))
+            for n in range(3)
+        ]
+        self.assertEqual([len(p["games"]) for p in pages], [128, 7, 0])
+        self.assertEqual(pages[0]["assets"], state.assets.settings)
+        rows = [g for page in pages for g in page["games"]]
+        self.assertEqual([r["id"] for r in rows], list(state.games))
+        for row in rows:
+            self.assertEqual(set(row), {"id", "phase", "turn", "deadline"})
+            self.assertEqual(row["deadline"], self.game.deadline)

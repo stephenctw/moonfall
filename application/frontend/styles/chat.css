@@ -1,0 +1,35 @@
+.chat {
+  margin-top: 20px;
+}
+.chat form {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.chat form button,
+.chat .bar button {
+  width: auto;
+}
+.chat input {
+  margin: 0;
+}
+.messages {
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 190px;
+  overflow: auto;
+}
+.messages p {
+  margin: 4px 0;
+}
+.messages b {
+  color: #ffc374;
+}
+.deadline,
+.room {
+  --accent: #b6c3d8;
+  font-variant-numeric: tabular-nums;
+}
+.active {
+  --accent: #ffc374;
+}

@@ -12,6 +12,7 @@ from .crypto import (
     private,
     public,
 )
+from .rewards import VERSIONS
 from .rules import (
     ACTION_SECONDS,
     GRACE,
@@ -65,6 +66,7 @@ class Game:
     legacy_reveals: int = 0
     history: list = field(default_factory=list)
     result: dict = field(default_factory=dict)
+    versions: dict = field(default_factory=lambda: VERSIONS.copy())
     challenges: list = field(default_factory=list)
 
     @property

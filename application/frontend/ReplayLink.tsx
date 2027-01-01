@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import type { Game } from "./model";
@@ -29,66 +30,60 @@ export function ReplayLink({ g, position }: { g: Game; position: number }) {
     remember({ href: url.href, status: message });
   const outcome =
     g.result.status === "invalid"
-      ? zh
-        ? "驗證發現違規"
-        : "Violation found"
+      ? translate(zh, "Violation found")
       : g.result.winner === "village"
-        ? zh
-          ? "好人獲勝"
-          : "Village won"
+        ? translate(zh, "Village won")
         : g.result.winner === "wolf"
-          ? zh
-            ? "狼人獲勝"
-            : "Wolves won"
-          : zh
-            ? "未完成"
-            : "Incomplete";
+          ? translate(zh, "Wolves won")
+          : translate(zh, "Incomplete");
   const title = "Moonfall · " + g.id + " · " + outcome;
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   async function copy() {
     try {
       await navigator.clipboard.writeText(url.href);
-      set(zh ? "已複製" : "Copied");
+      set(translate(zh, "Copied"));
     } catch {
-      set(zh ? "請手動複製下方網址" : "Select and copy the link below.");
+      set(translate(zh, "Select and copy the link below."));
     }
   }
   return (
     <details className="share-replay">
-      <summary>{zh ? "分享結果與重播" : "Share result and replay"}</summary>
+      <summary>{translate(zh, "Share result and replay")}</summary>
       <h3>{title}</h3>
       <p>
-        {zh ? "觀戰連結 · 第 " : "Spectator link · Event "}
+        {translate(zh, "Spectator link · Event ")}
         {position}/{g.history.length}
       </p>
       <p>
-        {zh
-          ? "開啟連結可查看本局公開紀錄。"
-          : "Anyone with access can review the public match history."}{" "}
+        {translate(
+          zh,
+          "Anyone with access can review the public match history.",
+        )}{" "}
         {local &&
-          (zh
-            ? "本機連結只適用於此裝置，且需要同一個遊戲伺服器。"
-            : "Local links require this device and the same running game server.")}
+          translate(
+            zh,
+            "Local links require this device and the same running game server.",
+          )}
       </p>
       <input
-        aria-label={zh ? "重播網址" : "Replay link"}
+        aria-label={translate(zh, "Replay link")}
         readOnly
         value={url.href}
         onFocus={(e) => e.currentTarget.select()}
       />
       <div className="bar">
-        <button onClick={copy}>{zh ? "複製連結" : "Copy replay link"}</button>
+        <button onClick={copy}>{translate(zh, "Copy replay link")}</button>
         {!local && navigator.share && (
           <button
             onClick={() =>
               navigator
                 .share({ title, text: title, url: url.href })
                 .catch(() =>
-                  set(zh ? "請複製連結" : "Use the copy button to share."),
+                  set(translate(zh, "Use the copy button to share.")),
                 )
             }
           >
-            {zh ? "分享" : "Share"}
+            {translate(zh, "Share")}
           </button>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { addInput } from "../cartesi/contracts.ts";
 // Fresh disposable Cartesi Anvil only. Account #9's first CREATE is pinned in the guest.
 import {
   createWalletClient,
@@ -32,7 +33,7 @@ const abi = parseAbi([
   "function faucet()",
   "function approve(address,uint256) returns(bool)",
   "function depositErc20Tokens(address,address,uint256,bytes)",
-  "function addInput(address,bytes) returns(bytes32)",
+  addInput,
   "function balanceOf(address) view returns(uint256)",
 ]);
 async function mined(hash) {

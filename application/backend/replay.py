@@ -15,6 +15,7 @@ def replay_start(game):
     replay = Game(
         game.id, "" if game.draw_commits else game.moderator, game.stake, game.fee
     )
+    replay.versions = game.versions.copy()
     replay.capacity = game.capacity
     replay.roster = game.roster
     replay.discussion = game.discussion

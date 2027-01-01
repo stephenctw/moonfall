@@ -1,0 +1,58 @@
+.l2-strip strong {
+  color: #7fe4d0;
+}
+.l2-strip button {
+  width: auto;
+  margin: 0;
+  padding: 5px 10px;
+  font-size: 13px;
+}
+main:has(.l2-strip) .deadline:is(.active, .warning, .urgent, .critical) {
+  top: 60px;
+}
+.fund-table {
+  max-width: 660px;
+  margin: 0 auto;
+}
+.fund-table table {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.fund-table td {
+  overflow-wrap: anywhere;
+}
+.fund-table table {
+  table-layout: fixed;
+}
+.fund-table td,
+.fund-table th {
+  padding: 6px 0;
+  text-align: right;
+}
+.fund-table td:first-child,
+.fund-table th:first-child {
+  text-align: left;
+}
+.fund-table fieldset,
+.fund-table .bar {
+  margin-top: 18px;
+}
+.fund-table .bar {
+  flex-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .l2-strip {
+    font-size: 12px;
+    gap: 4px 9px;
+  }
+  .l2-strip button {
+    font-size: 12px;
+  }
+  main:has(.l2-strip) .deadline:is(.active, .warning, .urgent, .critical) {
+    top: 88px;
+  }
+  .fund-table {
+    padding: 14px;
+    font-size: 13px;
+  }
+}

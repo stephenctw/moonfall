@@ -1,19 +1,17 @@
-import { packChoices, resolvePack } from "./pack";
+import type { Action } from "./model";
+import { automaticPayload } from "./automatic";
+import { packChoices } from "./pack";
 import { discuss, type Discussion } from "./discussion";
 import { seatNames } from "../../infrastructure/networking/names";
 import {
   NOOP,
-  deal,
   validRole,
-  draw,
   move,
   register,
-  reveal,
   role,
   seats,
   temporaryKeys,
   huntOrder,
-  victoryCheck,
 } from "./crypto";
 import type { Game } from "./model";
 
@@ -60,12 +58,14 @@ async function action(
   actor: string,
   mode: Mode,
   target?: string,
-): Promise<[string, unknown]> {
+): Promise<[Action, unknown]> {
   switch (g.phase) {
     case "draw":
-      return ["draw", await draw(g, actor)];
+
     case "deal":
-      return ["deal", await deal(g)];
+    case "check":
+    case "audit":
+      return [g.phase, await automaticPayload(g, actor, g.phase)];
     case "confirm":
       if (!validRole(g, await role(g, actor)))
         throw Error("Role delivery failed");
@@ -93,7 +93,12 @@ async function action(
       return ["move", await move(g, actor, order)];
     }
     case "resolve": {
-      if (g.capacity === 9) return ["kill", await resolvePack(g)];
+      if (
+        g.capacity === 9 ||
+        g.round !== 1 ||
+        (mode !== "cheat" && mode !== "wrongVillager")
+      )
+        return ["kill", await automaticPayload(g, actor, "kill")];
       const order = await huntOrder(g);
       if (!order?.target) throw Error("Missing wolf order");
       // Demonstrate one false announcement. Later hunts resolve normally.
@@ -112,10 +117,7 @@ async function action(
     case "vote":
       if (!target) throw Error("Missing ballot choice");
       return ["vote", target];
-    case "check":
-      return ["check", await victoryCheck(g)];
-    case "audit":
-      return [g.phase, reveal(g, actor)];
+
     case "closed":
       return ["challenge", null];
     default:
@@ -188,7 +190,7 @@ export function practice(
   function input(
     actor: string,
     turn: number,
-    action: string,
+    action: Action,
     value: unknown,
   ): Input {
     return {

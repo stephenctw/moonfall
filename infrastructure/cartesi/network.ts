@@ -1,3 +1,5 @@
+import { inputBoxAbi, consensusAbi } from "./contracts.ts";
+import { createCartesiClient } from "./client.ts";
 import type { Game, Command } from "../../application/frontend/model";
 import sessionActions from "../../application/session-actions.json";
 import { rpc, walletFor } from "../wallet/client";
@@ -9,14 +11,7 @@ import {
 } from "../sessions/signers";
 import { track, inFlight } from "../wallet/transactions";
 import { readArchive } from "./archive";
-import {
-  createWalletClient,
-  parseAbi,
-  http,
-  hexToString,
-  stringToHex,
-  type Address,
-} from "viem";
+import { createWalletClient, http, stringToHex, type Address } from "viem";
 import {
   app,
   chain,
@@ -38,19 +33,18 @@ async function local(path: string, body: unknown) {
   if (!response.ok) throw Error(result.error);
   return result;
 }
-export async function inspect(game = "", cached?: Game, filters?: object) {
+export async function inspect(
+  game = "",
+  cached?: Game,
+  filters?: object,
+  signal?: AbortSignal,
+) {
   const query = filters ? "?" + JSON.stringify(filters) : undefined;
   if (!app) return local("inspect", { game, query });
-  const res = await fetch(nodeUrl + "/inspect/" + app, {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    signal: AbortSignal.timeout(10000),
-    body: query ?? game,
-  });
-  if (!res.ok) throw Error("Waiting for the Cartesi node");
-  const { reports } = await res.json();
-  if (!reports?.length) throw Error("Waiting for the Cartesi node");
-  const data = JSON.parse(hexToString(reports[0].payload));
+  const data = await createCartesiClient(nodeUrl, app).inspect(
+    query ?? game,
+    signal,
+  );
   if (game && data.settled === true)
     return readArchive(nodeUrl, app, data, cached);
   if (!game) {
@@ -106,7 +100,7 @@ export async function send(
       .estimateContractGas({
         account: signer.address,
         address: inputBox,
-        abi: parseAbi(["function addInput(address,bytes) returns(bytes32)"]),
+        abi: inputBoxAbi,
         functionName: "addInput",
         args: [app, stringToHex(JSON.stringify(input))],
       })
@@ -121,7 +115,7 @@ export async function send(
   const hash = await client.writeContract({
     account: signer ?? (actor as Address),
     address: inputBox,
-    abi: parseAbi(["function addInput(address,bytes) returns(bytes32)"]),
+    abi: inputBoxAbi,
     functionName: "addInput",
     args: [app, stringToHex(JSON.stringify(input))],
   });
@@ -143,16 +137,10 @@ export async function finality(index: bigint, block?: bigint) {
   if (!app) return "";
   const address = await rpc.readContract({
     address: app,
-    abi: parseAbi([
-      "function getOutputsMerkleRootValidator() view returns(address)",
-    ]),
+    abi: consensusAbi,
     functionName: "getOutputsMerkleRootValidator",
   });
-  const abi = parseAbi([
-    "function getClaimStagingPeriod() view returns(uint256)",
-    "function wasInputFinalized(address,uint256,uint256) view returns(bool)",
-    "function getCurrentSealedEpoch() view returns(uint256,uint256,uint256,address,bool,uint256,bytes32,bytes32)",
-  ]);
+  const abi = consensusAbi;
   if (
     block !== undefined &&
     (await rpc.readContract({
@@ -184,7 +172,7 @@ export async function finality(index: bigint, block?: bigint) {
   }
   const matches = await rpc.readContract({
     address: tournament,
-    abi: parseAbi(["function getMatchCreatedCount() view returns(uint256)"]),
+    abi: consensusAbi,
     functionName: "getMatchCreatedCount",
   });
   return (

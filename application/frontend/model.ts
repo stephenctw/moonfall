@@ -1,4 +1,30 @@
 // JSON views returned by the game registry and the commands the UI sends.
+export type Phase =
+  | "lobby"
+  | "draw"
+  | "deal"
+  | "confirm"
+  | "night"
+  | "resolve"
+  | "check"
+  | "vote"
+  | "audit"
+  | "closed";
+export type Action =
+  | "create"
+  | "join"
+  | "draw"
+  | "deal"
+  | "confirm"
+  | "move"
+  | "kill"
+  | "check"
+  | "vote"
+  | "audit"
+  | "timeout"
+  | "challenge"
+  | "revoke"
+  | "settle";
 type MapText = Record<string, string>;
 export type Room = {
   capacity: number;
@@ -9,7 +35,7 @@ export type Room = {
   pending: string[];
   deadline: number;
   stake: number;
-  phase: string;
+  phase: Phase;
   status?: string;
   challenges: number;
 };
@@ -24,7 +50,7 @@ export type Lobby = {
   turns: Room[];
   resume?: {
     id: string;
-    phase: string;
+    phase: Phase;
     deadline: number;
     moderating: boolean;
   }[];
@@ -47,6 +73,7 @@ export type Lobby = {
   initial: number;
 };
 export type Game = {
+  versions?: { protocol: number; rules: number; economy: number };
   roster?: string[];
   capacity: number;
   discussion: number;
@@ -65,7 +92,7 @@ export type Game = {
   stake: number;
   keys: MapText;
   sessions?: MapText;
-  phase: string;
+  phase: Phase;
   deadline: number;
   due: number;
   round_deadline: number;
@@ -103,7 +130,7 @@ export type Game = {
     waived?: Record<string, string>;
     deadline?: number;
     status?: string;
-    winner: string;
+    winner?: "wolf" | "village" | "";
     payouts: Record<string, number>;
     violations?: {
       reason: string;
@@ -123,8 +150,8 @@ export type Command = {
   capacity?: number;
   discussion?: number;
   game: string;
-  action: string;
-  version: number;
+  action: Action;
+  version: 1;
   turn?: number;
   stake: number;
   fee: number;

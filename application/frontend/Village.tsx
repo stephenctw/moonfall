@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useChinese, rolesZh } from "./Language";
 import { type Game } from "./model";
 import { usePlayerName } from "../../infrastructure/networking/players";
@@ -65,7 +66,7 @@ export function Village({
     <section id="village" className="village">
       <div className="bar">
         <h2>
-          <Icon id="people" /> {zh ? "村莊" : "The village"}
+          <Icon id="people" /> {translate(zh, "The village")}
         </h2>
         <small>
           {voting
@@ -126,21 +127,15 @@ export function Village({
                 </h3>
                 <p>
                   {!g.moderator
-                    ? zh
-                      ? "等待抽籤"
-                      : "Awaiting draw"
+                    ? translate(zh, "Awaiting draw")
                     : p === g.moderator
-                      ? zh
-                        ? "主持人"
-                        : "Moderator"
+                      ? translate(zh, "Moderator")
                       : fallen
-                        ? (zh ? "出局" : "Fallen") +
+                        ? translate(zh, "Fallen") +
                           (role ? " · " + (zh ? rolesZh : labels)[role] : "")
                         : role
                           ? (zh ? rolesZh : labels)[role]
-                          : zh
-                            ? "存活"
-                            : "Alive"}
+                          : translate(zh, "Alive")}
                 </p>
               </div>
               {voting && g.alive.includes(p) && (
@@ -152,7 +147,7 @@ export function Village({
                   </b>
                   {g.votes[p] && (
                     <p>
-                      {zh ? "投給" : "Voted for"} {name(g.votes[p])}
+                      {translate(zh, "Voted for")} {name(g.votes[p])}
                     </p>
                   )}
                 </div>

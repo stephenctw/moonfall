@@ -6,10 +6,17 @@ import {
   type LocalAccount,
 } from "viem";
 import { useState } from "react";
-import { rpc, walletFor } from "../wallet/client";
-import { track } from "../wallet/transactions";
-import { chain, rpcUrl, remote } from "../deployment/deployment";
-import { refundable, forgetGas } from "./signers";
+import { rpc, walletFor } from "../../../infrastructure/wallet/client";
+import { track } from "../../../infrastructure/wallet/transactions";
+import {
+  chain,
+  rpcUrl,
+  remote,
+} from "../../../infrastructure/deployment/deployment";
+import {
+  refundable,
+  forgetGas,
+} from "../../../infrastructure/sessions/signers";
 
 export function returnValue(balance: bigint, price: bigint) {
   if (price <= 0n || balance <= 21000n * price)

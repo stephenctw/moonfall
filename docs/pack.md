@@ -8,13 +8,14 @@ Pack has **eight players and one moderator**. Everyone contributes to the modera
 
 Set **Table size → Pack** and choose **Seat deposit**. The default has no stake. Before registration, fund your wallet through **Deposit / withdraw** in the L2 bar. A positive balance is required even if the room locks nothing. Reserving and leaving a waiting room costs nothing. When all nine seats are ready the host starts registration. All participants, including the future moderator, commit the same deposit. Unfilled registration refunds deposits. Network fees are separate.
 
-| Result with nine stakes of 2,500 CTSI                | Return before gas | Net before gas |
-| ---------------------------------------------------- | ----------------: | -------------: |
-| Host at settlement                                   |               900 |           +900 |
-| Honest moderator after a verified game               |             2,650 |           +150 |
-| Each winning player, including fallen teammates      |             2,650 |           +150 |
-| Each losing wolf                                     |             1,525 |           −975 |
-| Each losing village player, including special roles  |             2,275 |           −225 |
+| Result with nine stakes of 2,500 CTSI | Return before gas | Net before gas |
+| --- | ---: | ---: |
+| Host fee for the room | 900 | +900 |
+| Moderator | 2,650 | +150 |
+| Each winning player | 2,650 | +150 |
+| Each losing villager or village special role | 2,275 | -225 |
+| Each losing wolf | 1,525 | -975 |
+| Each other seat if the moderator alone forfeits | 2,700 | +200 |
 
 The host receives 4% of every stake. A proven violation or timeout can forfeit the entire deposit. If one seat forfeits, the other eight split 21,600 equally. Only the configured operator can withdraw host profit. Players withdraw their own balances through vouchers.
 

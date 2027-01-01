@@ -7,7 +7,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 
 from application.backend.registry import Registry
-from application.backend.rewards import INITIAL, PACK_MARGIN
+from application.backend.rewards import FEE_FACTOR, INITIAL, PACK_MARGIN
 from application.backend.rules import PACK_SEATS
 from infrastructure.cartesi.verify_match import check
 from infrastructure.validation import require
@@ -51,7 +51,7 @@ class PracticeRegistry(Registry):
                     and cmd.get("stake")
                 ):
                     cmd["fee"] = min(
-                        cmd.get("fee", 100), cmd["stake"] * PACK_MARGIN // 300
+                        cmd.get("fee", 100), cmd["stake"] * PACK_MARGIN // FEE_FACTOR
                     )
                 # Existing practice journals may predate signed join terms.
                 if cmd["action"] == "join":

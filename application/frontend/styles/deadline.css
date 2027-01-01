@@ -1,0 +1,128 @@
+.warning {
+  --accent: #ffae58;
+}
+.urgent,
+.critical {
+  --accent: #ff8578;
+}
+.deadline {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 14px 20px;
+  border: 1px solid #39475d;
+  border-radius: 16px;
+  background: #111e2b;
+  color: var(--accent);
+}
+.deadline:is(.active, .warning, .urgent, .critical) {
+  position: sticky;
+  top: 8px;
+  z-index: 3;
+  background: linear-gradient(110deg, #30283a, #111e2b 70%);
+}
+:is(.deadline, .room):is(.active, .warning, .urgent, .critical) {
+  border-color: var(--accent);
+}
+:is(.deadline, .room):is(.urgent, .critical) {
+  background: linear-gradient(110deg, #482433, #201e30);
+  box-shadow: 0 0 0 3px #ff857828;
+}
+.timer-face,
+.timer-details {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.timer-face svg {
+  width: 52px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.timer-arc {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.timer-label,
+.room-time {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+}
+.digits {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.timer-details {
+  margin-left: auto;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  color: #e0e7f3;
+}
+.turn-link {
+  color: inherit;
+  white-space: nowrap;
+  font-weight: bold;
+  text-underline-offset: 4px;
+}
+#turn-controls {
+  scroll-margin-top: 132px;
+}
+.clock-notes {
+  margin: 12px 0 22px;
+}
+.clock-notes p {
+  margin: 4px 0;
+}
+@keyframes deadline-pulse {
+  50% {
+    box-shadow:
+      0 0 0 4px #ff857853,
+      0 0 24px #ff695831;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.room, .deadline).urgent {
+    animation: deadline-pulse 2s ease-in-out infinite;
+  }
+  :is(.room, .deadline).critical {
+    animation: deadline-pulse 1s ease-in-out infinite;
+  }
+  .timer-arc {
+    transition: stroke-dashoffset 0.5s linear;
+  }
+}
+@media (max-width: 620px) {
+  .deadline {
+    padding: 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .timer-face {
+    gap: 6px;
+  }
+  .timer-face svg {
+    width: 34px;
+  }
+  .digits {
+    font-size: 26px;
+  }
+  .timer-label {
+    font-size: 12px;
+  }
+  .timer-details {
+    font-size: 12px;
+    flex: 1 0 auto;
+  }
+  .turn-link {
+    font-size: 13px;
+  }
+  #turn-controls {
+    scroll-margin-top: 160px;
+  }
+}

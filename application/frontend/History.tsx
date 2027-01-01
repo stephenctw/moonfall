@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useEffect, useState } from "react";
 import { app, chain, unit } from "../../infrastructure/deployment/deployment";
 import type { Game } from "./model";
@@ -133,43 +134,37 @@ export function History({
   return (
     <details>
       <summary>
-        {zh ? "我的對局" : "My matches"} · {wins} {zh ? "勝" : "wins"} ·{" "}
-        {played - wins} {zh ? "敗" : "losses"} ·{" "}
+        {translate(zh, "My matches")} · {wins} {translate(zh, "wins")} ·{" "}
+        {played - wins} {translate(zh, "losses")} ·{" "}
         {rows.reduce((sum, r) => sum + r.net, 0)} {unit}
       </summary>
       <p>
-        {zh ? "此瀏覽器紀錄" : "Lifetime on this browser"} · {rows.length} ·{" "}
-        {zh
-          ? "未扣手續費，以最終結算為準"
-          : "Before gas and subject to finality"}
+        {translate(zh, "Lifetime on this browser")} · {rows.length} ·{" "}
+        {translate(zh, "Before gas and subject to finality")}
       </p>
       {!!played && (
         <>
           <label>
-            {zh
-              ? "勝率（已驗證的玩家對局）"
-              : "Win rate in verified player games"}{" "}
-            · {Math.round((100 * wins) / played)}%
+            {translate(zh, "Win rate in verified player games")} ·{" "}
+            {Math.round((100 * wins) / played)}%
             <progress value={wins} max={played} />
           </label>
         </>
       )}
       {!!top.length && (
         <p>
-          {zh ? "最常扮演" : "Most played"} ·{" "}
-          {top.map((r) => r.label).join(", ")} ({top[0].count})
+          {translate(zh, "Most played")} · {top.map((r) => r.label).join(", ")}{" "}
+          ({top[0].count})
         </p>
       )}
       {!!mods.length && (
         <p>
-          {zh ? "主持人" : "Moderator"} ·{" "}
+          {translate(zh, "Moderator")} ·{" "}
           {mods.filter((r) => !r.moderatorFault).length}/{mods.length}{" "}
-          {zh
-            ? "場無主持人違規紀錄"
-            : "games without a recorded moderator fault"}
+          {translate(zh, "games without a recorded moderator fault")}
         </p>
       )}
-      <p>{zh ? "最近 100 場" : "Latest 100 results"}</p>
+      <p>{translate(zh, "Latest 100 results")}</p>
       {rows.slice(0, 100).map((r) => (
         <button className="room" key={r.id} onClick={() => open(r.id)}>
           {r.id} · {localMessage(r.result, zh)} · {r.net} {unit}

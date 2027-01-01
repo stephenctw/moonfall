@@ -1,9 +1,11 @@
+import { translate } from "./messages";
+import type { Action } from "./model";
 import { useChinese, localMessage } from "./Language";
 import { lastWords } from "../../infrastructure/networking/speech.mjs";
 import { PackTurn } from "./PackTurn";
 import { app, unit } from "../../infrastructure/deployment/deployment";
 import { usePlayerName } from "../../infrastructure/networking/players";
-import { Enrollment } from "../../infrastructure/sessions/Enrollment";
+import { Enrollment } from "./wallet/Enrollment";
 import { AutomaticAction } from "./AutomaticAction";
 import type { Automatic } from "./automatic";
 import { NOOP, validRole, seats, move } from "./crypto";
@@ -26,7 +28,7 @@ export function Controls({
   g: Game;
   who: string;
   play: (
-    a: string,
+    a: Action,
     v?: unknown,
     optIn?: boolean,
     password?: string,
@@ -49,13 +51,13 @@ export function Controls({
     alive = g.alive.includes(who);
   const order = (action: string, submit: (p: string) => void) => (
     <>
-      <p>Select a seat or use the list, then confirm.</p>
+      <p>{translate(zh, "Select a seat or use the list, then confirm.")}</p>
       <select
         aria-label="Target"
         value={options.includes(target) ? target : ""}
         onChange={(e) => pick(e.target.value)}
       >
-        <option value="">{zh ? "選擇玩家" : "Choose a player"}</option>
+        <option value="">{translate(zh, "Choose a player")}</option>
         {options.map((p) => (
           <option key={p} value={p}>
             {name(p)}
@@ -119,17 +121,18 @@ export function Controls({
           !g.challenges.includes(who) && (
             <div>
               <p>
-                {zh
-                  ? "重新驗證一次對局紀錄。派彩不會撤銷，也不會啟動 Dave 驗證競賽。"
-                  : "Rechecks the recorded result once. This does not reverse payouts or open a Dave tournament."}
+                {translate(
+                  zh,
+                  "Rechecks the recorded result once. This does not reverse payouts or open a Dave tournament.",
+                )}
               </p>
               <button onClick={() => play("challenge")}>
-                {zh ? "提出挑戰 · 重新驗證" : "Challenge · replay again"}
+                {translate(zh, "Challenge · replay again")}
               </button>
             </div>
           )}
         <p>
-          {zh ? "已記錄挑戰" : "Challenges logged"} · {g.challenges.length}
+          {translate(zh, "Challenges logged")} · {g.challenges.length}
         </p>
       </>
     );
@@ -138,10 +141,10 @@ export function Controls({
   if (remaining <= 0)
     return app ? (
       <button onClick={() => play("timeout")}>
-        {zh ? "送出逾時處理" : "Submit timeout"}
+        {translate(zh, "Submit timeout")}
       </button>
     ) : (
-      <p>{zh ? "正在關閉逾時房間…" : "Closing expired room…"}</p>
+      <p>{translate(zh, "Closing expired room…")}</p>
     );
   if (
     g.phase === "lobby" &&
@@ -191,12 +194,13 @@ export function Controls({
     return <p>Waiting for {expected}.</p>;
   }
   if (g.phase === "confirm" && g.pending.includes(who)) {
-    if (!secret)
-      return (
-        <p>{zh ? "正在確認加密身分…" : "Checking your encrypted role…"}</p>
-      );
+    if (!secret) return <p>{translate(zh, "Checking your encrypted role…")}</p>;
     if (!validRole(g, secret))
-      return <p>Role could not be verified. Confirmation withheld.</p>;
+      return (
+        <p>
+          {translate(zh, "Role could not be verified. Confirmation withheld.")}
+        </p>
+      );
     return automatic("confirm");
   }
   if (g.phase === "night" && alive && !g.moves[who]) {
@@ -222,6 +226,6 @@ export function Controls({
   if (g.phase === "vote" && now < g.vote_opens)
     return <p>Discuss suspects · Voting opens in {g.vote_opens - now}s</p>;
   if (g.phase === "vote" && g.pending.includes(who))
-    return order(zh ? "公開投票" : "Cast public vote", (p) => play("vote", p));
+    return order(translate(zh, "Cast public vote"), (p) => play("vote", p));
   return <p>Next · {expected}</p>;
 }

@@ -1,5 +1,6 @@
+import { translate } from "./messages";
 import { useChinese } from "./Language";
-import { gasUnits, minimumStake } from "../economy";
+import { gasUnits, minimumStake, maximum } from "../economy";
 import { StakePreview } from "./StakePreview";
 import { useState, type ReactNode } from "react";
 import { app, unit } from "../../infrastructure/deployment/deployment";
@@ -20,7 +21,9 @@ export function useRoomSettings() {
   const stake = minimum * level;
   const unavailable =
     !!level &&
-    (stake > 20000 || registration.unavailable || !Number.isSafeInteger(stake));
+    (stake > maximum ||
+      registration.unavailable ||
+      !Number.isSafeInteger(stake));
   return {
     capacity,
     size,
@@ -84,11 +87,11 @@ export function CreateRoom({
   return (
     <article className="create">
       <h2>
-        <Icon id="add" /> {zh ? "開始遊戲" : "Start a game"}
+        <Icon id="add" /> {translate(zh, "Start a game")}
       </h2>
       {nameField}
       <label>
-        {zh ? "房間名稱" : "Room name"}
+        {translate(zh, "Room name")}
         <input
           value={room}
           placeholder="pine-hollow"
@@ -97,7 +100,7 @@ export function CreateRoom({
         />
       </label>
       <label>
-        {zh ? "每席押金" : "Seat deposit"}
+        {translate(zh, "Seat deposit")}
         <select value={level} onChange={(e) => tier(+e.target.value)}>
           {[0, 1, 2].map((n) => (
             <option value={n} key={n}>
@@ -107,7 +110,7 @@ export function CreateRoom({
         </select>
       </label>
       <label>
-        {zh ? "人數" : "Table size"}
+        {translate(zh, "Table size")}
         <select
           value={capacity}
           onChange={(e) => {
@@ -115,35 +118,31 @@ export function CreateRoom({
             tier(0);
           }}
         >
-          <option value="6">{zh ? "經典六人局" : "Classic · Six seats"}</option>
-          <option value="9">{zh ? "九人局" : "Pack · Nine seats"}</option>
+          <option value="6">{translate(zh, "Classic · Six seats")}</option>
+          <option value="9">{translate(zh, "Pack · Nine seats")}</option>
         </select>
       </label>
       <label>
-        {zh ? "投票前討論時間" : "Discussion before voting"}
+        {translate(zh, "Discussion before voting")}
         <select value={discussion} onChange={(e) => talk(+e.target.value)}>
           {[0, 15, 30, 60].map((s) => (
             <option key={s} value={s}>
               {s
-                ? s + (zh ? " 秒" : " seconds")
-                : zh
-                  ? "立即投票"
-                  : "Immediate voting"}
+                ? s + translate(zh, " seconds")
+                : translate(zh, "Immediate voting")}
             </option>
           ))}
         </select>
       </label>
       <p>
         {stake
-          ? "Each seat · " + stake + " " + unit
-          : zh
-            ? "免押金"
-            : "No deposit required"}
+          ? translate(zh, "Each seat · ") + stake + " " + unit
+          : translate(zh, "No deposit required")}
       </p>
       {level > 0 && (
         <>
           <label>
-            Gas price · gwei
+            {translate(zh, "Gas price · gwei")}
             <input
               type="number"
               min="0.001"
@@ -153,7 +152,7 @@ export function CreateRoom({
             />
           </label>
           <label>
-            CTSI per ETH
+            {translate(zh, "CTSI per ETH")}
             <input
               type="number"
               min="1"
@@ -162,11 +161,18 @@ export function CreateRoom({
             />
           </label>
           <p>
-            Reserve for {gasUnits(capacity) / 1e6}M gas at {budget.toFixed(3)}{" "}
-            gwei · {fee} CTSI per seat
+            {zh
+              ? `每席以 ${budget.toFixed(3)} gwei 預留 ${gasUnits(capacity) / 1e6}M gas，約 ${fee} CTSI`
+              : `Reserve for ${gasUnits(capacity) / 1e6}M gas at ${budget.toFixed(3)} gwei · ${fee} CTSI per seat`}
           </p>
           {unavailable ? (
-            <p>Fee budget outside test limits. Choose free play.</p>
+            <p role="alert">
+              {stake > maximum
+                ? zh
+                  ? `所選押金 ${stake} CTSI 超過上限 ${maximum}。目前最低押金為 ${settings.minimum}。請等待交易費下降或選擇免費對局。`
+                  : `Selected stake ${stake} CTSI exceeds the ${maximum} limit. Minimum at this gas quote is ${settings.minimum}. Wait for lower fees or choose free play.`
+                : translate(zh, "Gas quote or node status unavailable.")}
+            </p>
           ) : (
             <StakePreview capacity={capacity} stake={stake} cost={fee} />
           )}
@@ -174,15 +180,17 @@ export function CreateRoom({
       )}
       {discussion > 0 && (
         <p>
-          Living players speak in seat order for the first part of discussion.
-          The remaining time is open to everyone alive. Choose 60 seconds for
-          longer turns.
+          {translate(
+            zh,
+            "Living players speak in seat order for the first part of discussion. The remaining time is open to everyone alive. Choose 60 seconds for longer turns.",
+          )}
         </p>
       )}
       <p>
-        {zh
-          ? "預約座位在鏈下進行。全員準備好並開始報名後才需要支付手續費與押金。"
-          : "Reserve seats off-chain. No gas or stake until all are ready and registration begins."}
+        {translate(
+          zh,
+          "Reserve seats off-chain. No gas or stake until all are ready and registration begins.",
+        )}
       </p>
       {access}
       <button
@@ -190,18 +198,19 @@ export function CreateRoom({
         disabled={disabled || privateRoom || !!unavailable}
         onClick={quick}
       >
-        {zh ? "快速配對" : "Quick match"}
+        {translate(zh, "Quick match")}
       </button>
       <p>
-        {zh
-          ? "優先加入人數最多且符合語言、人數、押金、費用與討論時間的房間。沒有合適的房間就新開一間。報名仍需你確認。"
-          : "Join the fullest public table with these seats, stake, fee, discussion time and language preference, or open a new one. Registration still needs your approval."}
+        {translate(
+          zh,
+          "Join the fullest public table with these seats, stake, fee, discussion time and language preference, or open a new one. Registration still needs your approval.",
+        )}
       </p>
       <button
         disabled={disabled || !validRoster || !room || !!unavailable}
         onClick={create}
       >
-        {zh ? "建立房間" : "Create room"}
+        {translate(zh, "Create room")}
       </button>
     </article>
   );

@@ -1,0 +1,6 @@
+{
+ "versions":{"protocol":1,"rules":1,"economy":2},
+ "hostPercent":4,"minimum":2500,"maximum":20000,"step":100,"safetyFactor":3,
+ "classic":{"bonusPercent":12,"gasUnits":2400000},
+ "pack":{"bonusPercent":6,"gasUnits":4800000}
+}

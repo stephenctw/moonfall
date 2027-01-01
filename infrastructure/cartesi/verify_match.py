@@ -11,7 +11,7 @@ from urllib.request import Request, urlopen
 
 from application.backend.game import Game
 from application.backend.replay import verify, verify_timeout
-from application.backend.rewards import payouts, validate_stake
+from application.backend.rewards import VERSIONS, distribute, payouts, validate_stake
 from infrastructure.validation import require
 
 LIMIT = 4 * 1024 * 1024
@@ -58,9 +58,41 @@ def download(room, app, base):
     return raw
 
 
-def check(raw, room=None):
+def original_returns(game):
+    """Offline only. Pre-rebalance verified games used a different split."""
+    if not game.stake or game.result["status"] != "verified":
+        return payouts(game)
+    stake = game.stake
+    pack = game.capacity == 9
+    amounts = dict.fromkeys(game.keys, 0)
+    amounts["deployer"] = stake * game.capacity * 4 // 100
+    amounts[game.moderator] = game.locked(game.moderator) + stake * 12 // 100
+    wolf_win = game.result["winner"] == "wolf"
+    roles = game.result["roles"]
+    if pack:
+        winners = [p for p in game.seats if (roles[p] == "W") == wolf_win]
+        distribute(amounts, winners, stake * 752 // 100)
+    else:
+        for p in game.seats:
+            wolf = roles[p] == "W"
+            rate = (176 if wolf else 72) if wolf_win else (0 if wolf else 116)
+            amounts[p] = stake * rate // 100
+    return amounts
+
+
+def check(raw, room=None, *, legacy_economy=False):
     require(len(raw) <= LIMIT, "Oversized transcript")
-    game = Game(**json.loads(raw))
+    data = json.loads(raw)
+    require(isinstance(data, dict), "Invalid game")
+    if "versions" in data:
+        versions = data["versions"]
+        require(
+            not legacy_economy
+            and versions == VERSIONS
+            and all(type(v) is int for v in versions.values()),
+            "Unsupported replay versions or incompatible legacy override",
+        )
+    game = Game(**data)
     require(
         game.phase == "closed" and (room is None or game.id == room),
         "Unexpected room or phase",
@@ -69,7 +101,7 @@ def check(raw, room=None):
         game.capacity in (6, 9) and game.discussion in (0, 15, 30, 60),
         "Invalid room terms",
     )
-    validate_stake(game.stake, game.fee, game.capacity)
+    validate_stake(game.stake, game.fee, 6 if legacy_economy else game.capacity)
     if game.roster:
         require(
             len(set(game.roster)) == len(game.roster) == game.capacity
@@ -102,8 +134,13 @@ def check(raw, room=None):
         "Verdict mismatch",
     )
     game.result = report
-    require(result["payouts"] == payouts(game), "Payout mismatch")
+    expected = original_returns(game) if legacy_economy else payouts(game)
+    require(result["payouts"] == expected, "Payout mismatch")
     return {
+        "versions": {
+            **VERSIONS,
+            "economy": 1 if legacy_economy else VERSIONS["economy"],
+        },
         "room": game.id,
         "events": len(game.history),
         "status": report["status"],
@@ -120,6 +157,11 @@ def main():
     parser.add_argument("--app", default=os.getenv("VITE_APP", ""))
     parser.add_argument(
         "--node", default=os.getenv("VITE_NODE_URL", "http://127.0.0.1:6751")
+    )
+    parser.add_argument(
+        "--legacy-economy",
+        action="store_true",
+        help="Check an unversioned pre-rebalance archive",
     )
     parser.add_argument("--save", type=Path)
     parser.add_argument(
@@ -152,7 +194,7 @@ def main():
                 if found:
                     args.app = found[-1]
             raw = download(room, args.app, args.node)
-        summary = check(raw, room)
+        summary = check(raw, room, legacy_economy=args.legacy_economy)
         require(
             not args.digest or summary["sha256"] == args.digest, "Unexpected digest"
         )

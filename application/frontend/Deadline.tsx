@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useChinese } from "./Language";
 import { type Game, type Room } from "./model";
 
@@ -30,37 +31,21 @@ export function Deadline({
   const grace = now >= g.due && remaining > 0;
   const label =
     remaining <= 0
-      ? zh
-        ? "時間到"
-        : "Time up"
+      ? translate(zh, "Time up")
       : g.phase === "lobby"
-        ? zh
-          ? "報名截止"
-          : "Lobby closes"
+        ? translate(zh, "Lobby closes")
         : level
-          ? zh
-            ? "輪到你了"
-            : "Your turn"
-          : zh
-            ? "回合截止"
-            : "Turn ends";
+          ? translate(zh, "Your turn")
+          : translate(zh, "Turn ends");
   const notice =
     level === "critical"
-      ? zh
-        ? "最後倒數"
-        : "Final seconds"
+      ? translate(zh, "Final seconds")
       : grace
-        ? zh
-          ? "寬限期"
-          : "Grace period"
+        ? translate(zh, "Grace period")
         : level === "urgent"
-          ? zh
-            ? "請立即行動"
-            : "Act now"
+          ? translate(zh, "Act now")
           : level === "warning"
-            ? zh
-              ? "剩下一分鐘以內"
-              : "One minute or less"
+            ? translate(zh, "One minute or less")
             : "";
   // The deadline includes grace. A submission in the same turn never resets the ring.
   const start = g.history.reduce(
@@ -104,17 +89,17 @@ export function Deadline({
       </div>
       <div className="timer-details">
         <time dateTime={end.toISOString()}>
-          {zh ? "截止時間 ·" : "Deadline ·"} {end.toLocaleTimeString()}
+          {translate(zh, "Deadline ·")} {end.toLocaleTimeString()}
         </time>
         {g.round_deadline > 0 && g.phase !== "check" && (
           <span>
-            {zh ? "本輪 ·" : "Round ·"} {duration(g.round_deadline - now)}
+            {translate(zh, "Round ·")} {duration(g.round_deadline - now)}
           </span>
         )}
       </div>
       {level && (
         <a href="#turn-controls" className="turn-link">
-          {zh ? "前往行動 ↓" : "Your action ↓"}
+          {translate(zh, "Your action ↓")}
         </a>
       )}
     </div>

@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useEffect, useState } from "react";
 import { inspect } from "../../infrastructure/cartesi/network";
 import { app, chain } from "../../infrastructure/deployment/deployment";
@@ -10,11 +11,9 @@ import { name } from "../../infrastructure/networking/players";
 export function Links() {
   const zh = useChinese();
   return (
-    <nav className="discover-links" aria-label={zh ? "認識遊戲" : "Discover"}>
-      <a href="?view=learn">
-        {zh ? "Cartesi 如何運作" : "How Cartesi powers Moonfall"}
-      </a>
-      <a href="?view=explore">{zh ? "對局瀏覽器" : "Match explorer"}</a>
+    <nav className="discover-links" aria-label={translate(zh, "Discover")}>
+      <a href="?view=learn">{translate(zh, "How Cartesi powers Moonfall")}</a>
+      <a href="?view=explore">{translate(zh, "Match explorer")}</a>
     </nav>
   );
 }
@@ -35,7 +34,7 @@ export function Discover({ explore }: { explore: boolean }) {
       <Links />
       {explore ? <Explorer /> : <Lesson />}
       <footer>
-        <a href={location.pathname}>{zh ? "返回大廳" : "Return to lobby"}</a>
+        <a href={location.pathname}>{translate(zh, "Return to lobby")}</a>
       </footer>
     </main>
   );
@@ -82,10 +81,8 @@ function Lesson() {
       ];
   return (
     <section className="learn">
-      <small>
-        {zh ? "互動範例 · 無需錢包" : "Interactive example · No wallet"}
-      </small>
-      <h1>{zh ? "Cartesi 如何運作" : "How Cartesi powers Moonfall"}</h1>
+      <small>{translate(zh, "Interactive example · No wallet")}</small>
+      <h1>{translate(zh, "How Cartesi powers Moonfall")}</h1>
       <div className="lesson-steps">
         {steps.map(([title], i) => (
           <button
@@ -104,13 +101,11 @@ function Lesson() {
         {step === 0 ? (
           <p>
             <strong>1 → InputBox → Cartesi</strong> ·{" "}
-            {zh
-              ? "六席各 2,500 測試 CTSI"
-              : "Six seats at 2,500 test CTSI each"}
+            {translate(zh, "Six seats at 2,500 test CTSI each")}
           </p>
         ) : (
           <>
-            <p>{zh ? "狼人的目標" : "Wolf’s target"} · 2</p>
+            <p>{translate(zh, "Wolf’s target")} · 2</p>
             <div className="bar">
               {[2, 5].map((n) => (
                 <button
@@ -119,48 +114,41 @@ function Lesson() {
                   className={announcement === n ? "" : "quiet"}
                   onClick={() => choose(n)}
                 >
-                  {zh ? "公佈" : "Announce seat"} {n}
+                  {translate(zh, "Announce seat")} {n}
                 </button>
               ))}
             </div>
             {step >= 2 && (
               <h3>
                 {honest
-                  ? zh
-                    ? "紀錄一致"
-                    : "Orders agree"
-                  : zh
-                    ? "目標不符 · 2 ≠ 5"
-                    : "Wrong victim · 2 ≠ 5"}
+                  ? translate(zh, "Orders agree")
+                  : translate(zh, "Wrong victim · 2 ≠ 5")}
               </h3>
             )}
             {step === 3 && (
               <p>
                 {honest
-                  ? zh
-                    ? "假設其他行動均有效，主持人收到 2,800。"
-                    : "With all other actions valid and a verified winner, the moderator receives 2,800."
-                  : zh
-                    ? "主持人被沒收全部押金，收到 0。其餘五席各得 2,880，平台收到 600。"
-                    : "The moderator forfeits the stake and receives 0. Each other seat gets 2,880. The host earns 600."}
+                  ? translate(
+                      zh,
+                      "With all other actions valid and a verified winner, the moderator receives 2,800.",
+                    )
+                  : translate(
+                      zh,
+                      "The moderator forfeits the stake and receives 0. Each other seat gets 2,880. The host earns 600.",
+                    )}
               </p>
             )}
           </>
         )}
         <button onClick={() => pick((step + 1) % 4)}>
-          {step === 3
-            ? zh
-              ? "重新開始"
-              : "Start over"
-            : zh
-              ? "繼續"
-              : "Continue"}
+          {step === 3 ? translate(zh, "Start over") : translate(zh, "Continue")}
         </button>
       </article>
       <p>
-        {zh
-          ? "這是教學範例。用下方指令執行真實的本機驗證。"
-          : "This illustration uses Classic rules. Run the local verifier on a complete synthetic game with"}
+        {translate(
+          zh,
+          "This illustration uses Classic rules. Run the local verifier on a complete synthetic game with",
+        )}
       </p>
       <code>./start playground dishonest</code>
     </section>
@@ -206,17 +194,15 @@ function Explorer() {
   }, [page, room]);
   return (
     <section>
-      <h1>{zh ? "對局瀏覽器" : "Match explorer"}</h1>
+      <h1>{translate(zh, "Match explorer")}</h1>
       <p>
-        {app ? chain.name : zh ? "本機練習" : "Local practice"} ·{" "}
-        {zh
-          ? "唯讀模式。輸入房間代號查詢已結算的對局。"
-          : "Read-only view. Look up settled games by room ID."}
+        {app ? chain.name : translate(zh, "Local practice")} ·{" "}
+        {translate(zh, "Read-only view. Look up settled games by room ID.")}
       </p>
       <form className="bar">
         <input type="hidden" name="view" value="explore" />
         <label>
-          {zh ? "房間代號" : "Room ID"}
+          {translate(zh, "Room ID")}
           <input
             name="match"
             defaultValue={room}
@@ -225,16 +211,14 @@ function Explorer() {
             required
           />
         </label>
-        <button>{zh ? "查詢" : "Look up"}</button>
+        <button>{translate(zh, "Look up")}</button>
       </form>
       {error && (
         <p role="alert">
-          {zh
-            ? "找不到對局或節點無法連線。"
-            : "Match unavailable or node disconnected."}
+          {translate(zh, "Match unavailable or node disconnected.")}
         </p>
       )}
-      {room && <a href="?view=explore">{zh ? "所有對局" : "Browse rooms"}</a>}
+      {room && <a href="?view=explore">{translate(zh, "Browse rooms")}</a>}
       {g && (
         <>
           <h2>
@@ -242,7 +226,7 @@ function Explorer() {
           </h2>
           {g.phase !== "closed" && (
             <p>
-              {zh ? "公開投票" : "Public votes"} ·{" "}
+              {translate(zh, "Public votes")} ·{" "}
               {Object.entries(g.votes)
                 .map(([p, v]) => name(p) + " → " + name(v))
                 .join(" · ") || "—"}
@@ -271,13 +255,13 @@ function Explorer() {
           ))}
           <div className="bar">
             <button disabled={!lobby.page} onClick={() => flip(lobby.page - 1)}>
-              {zh ? "上一頁" : "Previous"}
+              {translate(zh, "Previous")}
             </button>
             <button
               disabled={(lobby.page + 1) * lobby.pageSize >= lobby.total}
               onClick={() => flip(lobby.page + 1)}
             >
-              {zh ? "下一頁" : "Next"}
+              {translate(zh, "Next")}
             </button>
           </div>
         </>
@@ -301,16 +285,15 @@ export function Feedback() {
   }
   return (
     <details>
-      <summary>
-        {zh ? "提供意見或回報問題" : "Feedback and bug reports"}
-      </summary>
+      <summary>{translate(zh, "Feedback and bug reports")}</summary>
       <p>
-        {zh
-          ? "只會儲存下方文字。請勿填入錢包密鑰、備份、未公開身分或聊天紀錄。"
-          : "Only your text is saved. Leave out keys, backups, unrevealed roles and private chat. Review your report before sharing it publicly."}
+        {translate(
+          zh,
+          "Only your text is saved. Leave out keys, backups, unrevealed roles and private chat. Review your report before sharing it publicly.",
+        )}
       </p>
       <label>
-        {zh ? "問題與重現步驟" : "What happened and how to reproduce it"}
+        {translate(zh, "What happened and how to reproduce it")}
         <textarea
           rows={4}
           maxLength={4000}
@@ -320,14 +303,14 @@ export function Feedback() {
       </label>
       <div className="bar">
         <button disabled={!note.trim()} onClick={save}>
-          {zh ? "儲存回報" : "Save report"}
+          {translate(zh, "Save report")}
         </button>
         <a
           href="https://github.com/stephenctw/moonfall/issues/new"
           target="_blank"
           rel="noreferrer"
         >
-          {zh ? "開啟空白公開議題" : "Open blank GitHub issue"}
+          {translate(zh, "Open blank GitHub issue")}
         </a>
       </div>
     </details>

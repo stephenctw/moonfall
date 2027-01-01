@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useChinese } from "./Language";
 import { useState } from "react";
 import {
@@ -63,14 +64,12 @@ export function DemoMenu({ launch }: { launch: Launch }) {
             onChange={(e) => size(Number(e.target.value))}
           >
             <option value="6">
-              {zh
-                ? "經典六人局 · 每席 2,500 mCTSI"
-                : "Classic · 6 seats · 2,500 mCTSI per seat"}
+              {translate(zh, "Classic · 6 seats · 2,500 mCTSI per seat")}
             </option>
-            <option value="9">{zh ? "九人局 · 9 席" : "Pack · 9 seats"}</option>
+            <option value="9">{translate(zh, "Pack · 9 seats")}</option>
           </select>
           {(setup === "solo"
-            ? [zh ? "你的名字" : "Your name"]
+            ? [translate(zh, "Your name")]
             : zh
               ? ["玩家一", "玩家二"]
               : ["Player 1 name", "Player 2 name"]
@@ -96,7 +95,7 @@ export function DemoMenu({ launch }: { launch: Launch }) {
           ))}
           {error && <p role="alert">{error}</p>}
           <div className="bar">
-            <button type="submit">{zh ? "開始對局" : "Start match"}</button>
+            <button type="submit">{translate(zh, "Start match")}</button>
             <button
               type="button"
               onClick={() => {
@@ -104,7 +103,7 @@ export function DemoMenu({ launch }: { launch: Launch }) {
                 warn("");
               }}
             >
-              {zh ? "取消" : "Cancel"}
+              {translate(zh, "Cancel")}
             </button>
           </div>
         </form>
@@ -123,15 +122,13 @@ export function DemoMenu({ launch }: { launch: Launch }) {
   );
   return (
     <section className="demo-menu">
-      <small>
-        {zh ? "本機遊戲 · 無需 MetaMask" : "Play Devnet · No MetaMask needed"}
-      </small>
+      <small>{translate(zh, "Play Devnet · No MetaMask needed")}</small>
       <div>
         {choice("solo")}
         {choice("duo")}
         {choice("watch")}
       </div>
-      <small>{zh ? "揪出作弊主持人" : "Catch a cheating moderator"}</small>
+      <small>{translate(zh, "Catch a cheating moderator")}</small>
       <div className="cheating-options">
         {choice("cheat")}
         {choice("wrongVillager")}

@@ -1,0 +1,230 @@
+.demo-menu {
+  margin: 22px 0 32px;
+}
+.demo-menu > div,
+.timeline {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.demo-menu button {
+  text-align: left;
+  padding: 16px;
+  line-height: 1.35;
+}
+.demo-menu > .cheating-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.demo-menu > div + small {
+  display: block;
+  margin-top: 16px;
+}
+.demo-menu .cheating-options button,
+.demo-menu button:not(:first-child) {
+  background: #1a2c40;
+  color: #fff5dc;
+  border: 1px solid #415369;
+}
+.demo-menu button:hover {
+  box-shadow: 0 0 0 2px #ffc374;
+}
+.demo-menu span {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  margin-top: 5px;
+}
+.demo table {
+  width: 100%;
+  text-align: right;
+  margin: 10px 0;
+  font-variant-numeric: tabular-nums;
+}
+.demo :is(td, th):first-child {
+  text-align: left;
+}
+.demo header .back {
+  margin: 0;
+}
+.demo .layout > * {
+  min-width: 0;
+}
+.review,
+.inspector {
+  margin: 20px auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.review .bar,
+.inspector .bar {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review .bar button,
+.inspector .bar button {
+  padding: 9px 12px;
+  font-size: 14px;
+}
+.review summary,
+.inspector summary {
+  cursor: pointer;
+  color: #ffc374;
+  padding: 14px 0;
+}
+.inspector pre {
+  max-height: 380px;
+  overflow: auto;
+  padding: 16px;
+  background: #101925;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.inspector a {
+  color: #9bcbe9;
+}
+.timeline {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.timeline div {
+  padding: 10px;
+  background: #192d40;
+  border-radius: 10px;
+  text-align: center;
+  font-size: 14px;
+}
+.timeline .current {
+  color: #ffc374;
+  outline: 1px solid;
+}
+.review input {
+  accent-color: #ffc374;
+  padding: 0;
+  width: 100%;
+}
+@media (max-width: 800px) {
+  .demo-menu > div:first-of-type {
+    grid-template-columns: 1fr;
+  }
+  .timeline {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo #turn-controls {
+    animation: arrive 0.3s ease-out;
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0.35;
+      transform: translateY(5px);
+    }
+  }
+}
+.demo-board {
+  min-width: 0;
+}
+.demo-chat {
+  margin-top: 18px;
+}
+.discussion {
+  max-height: 235px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-color: #53637b transparent;
+  padding-right: 6px;
+}
+.discussion p {
+  margin: 10px 0;
+  line-height: 1.55;
+  color: #d5e0ef;
+}
+.discussion b {
+  color: #ffcb86;
+  margin-right: 5px;
+}
+.discussion small {
+  display: block;
+  margin-top: 12px;
+  color: #93c9cb;
+}
+.demo-chat form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.demo-chat form button {
+  width: auto;
+}
+.demo-chat form :is(button, input) {
+  margin: 0;
+}
+@media (max-width: 740px) {
+  .demo-board {
+    grid-row: 1;
+  }
+  .demo-chat {
+    padding: 16px;
+  }
+  .discussion {
+    max-height: 152px;
+  }
+}
+.player-names {
+  max-width: 32rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  border: 1px solid #415369;
+  border-radius: 18px;
+  background: #151f2d;
+}
+.player-names label {
+  display: block;
+  margin: 1rem 0;
+}
+.seat h3,
+.timeline b,
+.demo td:first-child,
+.discussion b {
+  overflow-wrap: anywhere;
+}
+.sky {
+  height: 0.35rem;
+  margin: 1rem 0;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, #334362, #b0d2ff, #334362);
+}
+.sky.vote {
+  background: linear-gradient(90deg, #a65b35, #ffe698, #a65b35);
+}
+.reveal {
+  text-align: center;
+  background: radial-gradient(ellipse at top, #493829, transparent 75%);
+  padding: 1.6rem;
+}
+.reveal .bar {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.reveal span {
+  padding: 0.55rem;
+  border: 1px solid #b99058;
+  border-radius: 0.6rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sky,
+  .reveal span {
+    animation: moonrise 0.85s ease-out both;
+  }
+  @keyframes moonrise {
+    from {
+      opacity: 0;
+      transform: translateY(0.8rem) scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

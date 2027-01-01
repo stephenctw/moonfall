@@ -1,13 +1,18 @@
 // Preview only. The Cartesi guest independently settles whole CTSI.
-import pack from "./backend/pack-economy.json" with { type: "json" };
+import economy from "./backend/economy.json" with { type: "json" };
 
-const bonus = (capacity: number) => (capacity === 9 ? pack.bonusPercent : 12);
-export const gasUnits = (capacity: number) =>
-  capacity === 9 ? pack.gasUnits : 2_400_000;
+export const { maximum, minimum, step, safetyFactor } = economy;
+const mode = (capacity: number) =>
+  capacity === 9 ? economy.pack : economy.classic;
+const bonus = (capacity: number) => mode(capacity).bonusPercent;
+export const gasUnits = (capacity: number) => mode(capacity).gasUnits;
 
 export function minimumStake(capacity: number, reserve: number) {
   const margin = bonus(capacity);
-  return Math.max(2500, Math.ceil((3 * reserve) / margin) * 100);
+  return Math.max(
+    minimum,
+    Math.ceil((safetyFactor * reserve * 100) / (margin * step)) * step,
+  );
 }
 
 export function validTerms(capacity: number, stake: number, fee: number) {
@@ -18,13 +23,13 @@ export function validTerms(capacity: number, stake: number, fee: number) {
     ((stake === 0 && fee === 0) ||
       (fee > 0 &&
         stake >= minimumStake(capacity, fee) &&
-        stake <= 20000 &&
-        stake % 100 === 0))
+        stake <= maximum &&
+        stake % step === 0))
   );
 }
 
 export function preview(capacity: number, stake: number, cost: number) {
-  const host = (stake * (capacity === 9 ? pack.hostPercent : 4)) / 100;
+  const host = (stake * economy.hostPercent) / 100;
   const profit = (stake * bonus(capacity)) / 100;
   const wolves = capacity === 9 ? 2 : 1;
   const loss = (count: number) =>

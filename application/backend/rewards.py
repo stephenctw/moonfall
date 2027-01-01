@@ -10,10 +10,11 @@ from .rules import PACK_SEATS
 INITIAL = 100_000
 
 
-PACK = json.loads(Path(__file__).with_name("pack-economy.json").read_text())
-PACK_HOST = PACK["hostPercent"]
-PACK_MARGIN = PACK["bonusPercent"]
-CLASSIC_MARGIN = 12
+ECONOMY = json.loads(Path(__file__).with_name("economy.json").read_text())
+VERSIONS = ECONOMY["versions"]
+FEE_FACTOR = 100 * ECONOMY["safetyFactor"]
+PACK_MARGIN = ECONOMY["pack"]["bonusPercent"]
+CLASSIC_MARGIN = ECONOMY["classic"]["bonusPercent"]
 
 
 def validate_stake(stake, fee, capacity=6):
@@ -22,8 +23,12 @@ def validate_stake(stake, fee, capacity=6):
         require(fee == 0)
         return
     margin = PACK_MARGIN if capacity == PACK_SEATS else CLASSIC_MARGIN
-    require(0 < fee and 2500 <= stake <= INITIAL // 5 and stake % 100 == 0)
-    require(stake * margin >= 300 * fee, "Stake cannot cover the fee reserve")
+    require(
+        0 < fee
+        and ECONOMY["minimum"] <= stake <= ECONOMY["maximum"]
+        and stake % ECONOMY["step"] == 0
+    )
+    require(stake * margin >= FEE_FACTOR * fee, "Stake cannot cover the fee reserve")
 
 
 def distribute(amounts, recipients, pool):
@@ -64,8 +69,7 @@ def payouts(g):
     amounts = {p: g.locked(p) for p in g.keys}
     if not stake or len(g.keys) < g.capacity:
         return amounts
-    pack = g.capacity == PACK_SEATS
-    fee = stake * (PACK_HOST if pack else 4) // 100
+    fee = stake * ECONOMY["hostPercent"] // 100
     amounts["deployer"] = fee * g.capacity
     for p in g.keys:
         amounts[p] -= fee

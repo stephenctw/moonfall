@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useChinese } from "./Language";
 import { useEffect, useState } from "react";
 import { formatEther, parseEther } from "viem";
@@ -95,7 +96,7 @@ export function DemoFunding({
     <main className="demo">
       <header>
         <button disabled={busy} onClick={leave}>
-          {zh ? "← 返回大廳" : "← Back to lobby"}
+          {translate(zh, "← Back to lobby")}
         </button>
         <CartesiCredit />
       </header>
@@ -110,11 +111,12 @@ export function DemoFunding({
       </div>
       <article className="fund-table">
         <small>Devnet · Anvil → Cartesi</small>
-        <h1>{zh ? "為每個座位入金" : "Fund your table"}</h1>
+        <h1>{translate(zh, "Fund your table")}</h1>
         <p>
-          {zh
-            ? "每席鎖定 2,500 mCTSI。本機對局共用這些 Anvil 測試錢包。報名後隨機抽選玩家座位及身分。"
-            : "Each seat locks 2,500 mCTSI. These disposable Anvil wallets are shared across local games. Roles and human seats are drawn after registration."}
+          {translate(
+            zh,
+            "Each seat locks 2,500 mCTSI. These disposable Anvil wallets are shared across local games. Roles and human seats are drawn after registration.",
+          )}
         </p>
         <table>
           <thead>
@@ -138,15 +140,11 @@ export function DemoFunding({
             ))}
           </tbody>
         </table>
-        {!rows.length && !error && (
-          <p>{zh ? "讀取餘額中…" : "Reading balances…"}</p>
-        )}
+        {!rows.length && !error && <p>{translate(zh, "Reading balances…")}</p>}
         {!!missing.length && !waiting && (
           <fieldset disabled={busy}>
             <label>
-              {zh
-                ? "每個餘額不足座位的入金金額 · mCTSI"
-                : "Deposit per underfunded seat · mCTSI"}
+              {translate(zh, "Deposit per underfunded seat · mCTSI")}
               <input
                 inputMode="numeric"
                 value={amount}
@@ -168,12 +166,8 @@ export function DemoFunding({
             )}
             <button disabled={!valid} onClick={transact}>
               {approved
-                ? zh
-                  ? "2 · 透過 Portal 存入"
-                  : "2 · Deposit via Portal"
-                : zh
-                  ? "1 · 授權 Portal"
-                  : "1 · Approve Portal"}
+                ? translate(zh, "2 · Deposit via Portal")
+                : translate(zh, "1 · Approve Portal")}
             </button>
           </fieldset>
         )}
@@ -188,10 +182,10 @@ export function DemoFunding({
               refresh((v) => v + 1);
             }}
           >
-            {zh ? "更新餘額" : "Refresh balances"}
+            {translate(zh, "Refresh balances")}
           </button>
           <button disabled={!ready || busy || waiting} onClick={start}>
-            {zh ? "進入對局" : "Enter match"}
+            {translate(zh, "Enter match")}
           </button>
         </div>
       </article>

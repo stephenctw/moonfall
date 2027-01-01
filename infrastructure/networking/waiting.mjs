@@ -1,3 +1,4 @@
+import { reservationMessage } from "./reservation.ts";
 import { validTerms } from "../../application/economy.ts";
 // A reservation never authorizes a game input, a session or a debit.
 import { validInvite, cleanName, available, avatars } from "./names.ts";
@@ -168,9 +169,8 @@ export function waitingRelay(app, registered, save = () => {}) {
           ((app && !nickname) || cleanName(nickname) !== nickname)
         )
           throw Error();
-        const message = [
-          "Moonfall waiting room only",
-          app?.toLowerCase(),
+        const message = reservationMessage({
+          app,
           action,
           id,
           who,
@@ -181,10 +181,10 @@ export function waitingRelay(app, registered, save = () => {}) {
           capacity,
           discussion,
           avatar,
-          invited.join(","),
-          ...(language ? [language] : []),
+          invited,
+          language,
           nonce,
-        ].join(" / ");
+        });
         if (
           app &&
           (reserving || ["online", "again", "done"].includes(action)) &&
@@ -258,7 +258,6 @@ export function waitingRelay(app, registered, save = () => {}) {
             return reply();
           }
           if (action === "join") {
-            r.ready = [];
             if (r.players.includes(who) || r.players.length >= r.capacity)
               throw Error();
             if (nickname) {
@@ -266,6 +265,7 @@ export function waitingRelay(app, registered, save = () => {}) {
                 return reply("That name is already taken in this room.");
               r.names[who] = nickname;
             }
+            r.ready = [];
             r.players.push(who);
             r.avatars[who] = avatar;
             owners.get(r).set(who, socket);

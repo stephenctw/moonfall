@@ -58,3 +58,40 @@ class Independent(unittest.TestCase):
         report = check(json.dumps(asdict(match.game)).encode())
         self.assertEqual(report["payouts"][match.game.moderator], 0)
         self.assertEqual(report["status"], "incomplete")
+
+    def test_versioned_and_untagged_settlements(self):
+        game = asdict(completed("versioned").game)
+
+        def raw():
+            return json.dumps(game).encode()
+
+        self.assertEqual(check(raw())["versions"]["economy"], 2)
+        with self.assertRaises(ValueError):
+            check(raw(), legacy_economy=True)
+        game["versions"]["rules"] = 999
+        with self.assertRaises(ValueError):
+            check(raw())
+        del game["versions"]
+        check(raw())
+        for seat, role in game["result"]["roles"].items():
+            game["result"]["payouts"][seat] = 0 if role == "W" else 2900
+        with self.assertRaises(ValueError):
+            check(raw())
+        self.assertEqual(check(raw(), legacy_economy=True)["versions"]["economy"], 1)
+
+    def test_previous_pack_payouts(self):
+        from tests.backend.pack_scenario import PaidPackScenario
+
+        match = PaidPackScenario()
+        match.setUp()
+        match.finish_wolf_win()
+        game = asdict(match.game)
+        del game["versions"]
+        game["fee"] = 100
+        amounts = game["result"]["payouts"]
+        amounts[match.mod] = 2800
+        for p in match.game.seats:
+            amounts[p] = 9400 if p in match.wolves else 0
+        self.assertEqual(
+            check(json.dumps(game).encode(), legacy_economy=True)["winner"], "wolf"
+        )

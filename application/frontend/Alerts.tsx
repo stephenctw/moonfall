@@ -1,3 +1,4 @@
+import { translate } from "./messages";
 import { useChinese } from "./Language";
 import { Icon } from "./Village";
 import { useEffect, useRef, useState } from "react";
@@ -86,9 +87,9 @@ export function Alerts({
     ) {
       try {
         const notice = new Notification(
-          (zh ? "輪到你了 · " : "Your turn in ") + room.id,
+          translate(zh, "Your turn in ") + room.id,
           {
-            body: duration(left) + (zh ? " 剩餘時間" : " remaining"),
+            body: duration(left) + translate(zh, " remaining"),
             tag: "moonfall-" + room.id,
           },
         );
@@ -107,7 +108,7 @@ export function Alerts({
     <button className="alerts quiet" aria-pressed={enabled} onClick={toggle}>
       <Icon id="bell" />{" "}
       <span>
-        {zh ? "回合提醒" : "Turn alerts"} ·{" "}
+        {translate(zh, "Turn alerts")} ·{" "}
         {zh ? (enabled ? "開啟" : "關閉") : enabled ? "on" : "off"}
       </span>
     </button>

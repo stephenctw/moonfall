@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { translate } from "./messages";
+import { usePolling } from "./usePolling";
+import { useState } from "react";
 import { formatEther } from "viem";
 import {
   app,
@@ -28,65 +30,51 @@ export function Statistics() {
   const [stats, show] = useState<Counts>();
   const [error, warn] = useState(false);
   const [cost, setCost] = useState("");
-  useEffect(() => {
-    if (!app || !open) return;
-    let live = true,
-      timer: number;
-    async function refresh() {
-      try {
-        const data = await inspect("@statistics");
-        if (data.chain !== chain.id || data.token !== token.toLowerCase())
-          throw Error();
-        if (live) {
-          show(data);
-          warn(false);
-        }
-      } catch {
-        if (live) warn(true);
-      } finally {
-        if (live) timer = window.setTimeout(refresh, 30000);
-      }
-    }
-    void refresh();
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-  }, [open]);
+  usePolling(
+    open && app ? "statistics" : null,
+    30000,
+    async (signal) => {
+      const data = await inspect("@statistics", undefined, undefined, signal);
+      if (data.chain !== chain.id || data.token !== token.toLowerCase())
+        throw Error();
+      return data as Counts;
+    },
+    (data) => {
+      show(data);
+      warn(false);
+    },
+    () => warn(true),
+  );
   const valid = /^\d{1,24}$/.test(cost);
   return (
     <details className="journey" onToggle={(e) => toggle(e.currentTarget.open)}>
-      <summary>
-        {zh ? "全站統計與營運試算" : "Game statistics and hosting costs"}
-      </summary>
+      <summary>{translate(zh, "Game statistics and hosting costs")}</summary>
       {error ? (
         <p role="status">
-          {zh ? "無法取得統計。" : "Statistics unavailable on this node."}
+          {translate(zh, "Statistics unavailable on this node.")}
         </p>
       ) : stats ? (
         <>
           <p>
             {chain.name} ·{" "}
-            {zh
-              ? "此應用的累計數據，每 30 秒更新。尚待鏈上確認。"
-              : "Deployment totals from Cartesi, refreshed every 30 seconds. Subject to finality."}
+            {translate(
+              zh,
+              "Deployment totals from Cartesi, refreshed every 30 seconds. Subject to finality.",
+            )}
           </p>
           <dl className="score-grid">
             {[
-              [zh ? "進行中" : "Active", stats.active],
-              [zh ? "已結算" : "Settled", stats.settled],
-              [zh ? "驗證通過" : "Verified", stats.verified],
-              [zh ? "九人局已結算" : "Pack settled", stats.pack],
-              [zh ? "被挑戰的對局" : "Games challenged", stats.challenged],
-              [zh ? "遊戲內挑戰" : "In-game challenges", stats.challenges],
+              [translate(zh, "Active"), stats.active],
+              [translate(zh, "Settled"), stats.settled],
+              [translate(zh, "Verified"), stats.verified],
+              [translate(zh, "Pack settled"), stats.pack],
+              [translate(zh, "Games challenged"), stats.challenged],
+              [translate(zh, "In-game challenges"), stats.challenges],
+              [translate(zh, "Seat returns"), stats.returns + " " + unit],
+              [translate(zh, "Host revenue"), stats.fees + " " + unit],
+              [translate(zh, "Vouchers issued"), stats.vouchers],
               [
-                zh ? "玩家與主持人回款" : "Seat returns",
-                stats.returns + " " + unit,
-              ],
-              [zh ? "累計主機費" : "Host revenue", stats.fees + " " + unit],
-              [zh ? "提領憑證數量" : "Vouchers issued", stats.vouchers],
-              [
-                zh ? "已開立提領金額" : "Withdrawal requests",
+                translate(zh, "Withdrawal requests"),
                 formatEther(BigInt(stats.issued)) + " " + unit,
               ],
             ].map(([label, value]) => (
@@ -97,16 +85,14 @@ export function Statistics() {
             ))}
           </dl>
           <p>
-            {zh
-              ? "回款包含本金，憑證可能尚未執行。"
-              : "Returns include stakes. Vouchers can still be awaiting execution."}
+            {translate(
+              zh,
+              "Returns include stakes. Vouchers can still be awaiting execution.",
+            )}
           </p>
           <GasReport />
           <label>
-            {zh
-              ? "累計主機、驗證及手續費成本"
-              : "Total hosting, validator and gas costs"}{" "}
-            ({unit})
+            {translate(zh, "Total hosting, validator and gas costs")} ({unit})
             <input
               inputMode="numeric"
               maxLength={24}
@@ -117,15 +103,15 @@ export function Statistics() {
           </label>
           {valid ? (
             <output>
-              {zh ? "預估營運損益" : "Estimated operating result"} ·{" "}
+              {translate(zh, "Estimated operating result")} ·{" "}
               {String(BigInt(stats.fees) - BigInt(cost))} {unit}
             </output>
           ) : cost ? (
-            <p>{zh ? "請輸入非負整數" : "Enter whole tokens, zero or more."}</p>
+            <p>{translate(zh, "Enter whole tokens, zero or more.")}</p>
           ) : null}
         </>
       ) : (
-        <p>{zh ? "載入中…" : "Loading…"}</p>
+        <p>{translate(zh, "Loading…")}</p>
       )}
     </details>
   );
@@ -179,30 +165,29 @@ function GasReport() {
   }
   return (
     <details>
-      <summary>{zh ? "分析樣本手續費" : "Analyze gas sample"}</summary>
+      <summary>{translate(zh, "Analyze gas sample")}</summary>
       <p>
-        {zh
-          ? "載入本地 metrics 報表。此處僅加總報表，不重新驗證收據。"
-          : "Load a local metrics report. These sample totals rely on the file and do not recheck receipts."}
+        {translate(
+          zh,
+          "Load a local metrics report. These sample totals rely on the file and do not recheck receipts.",
+        )}
       </p>
       <code>./start metrics {app} ROOM &gt; gas.json</code>
       <input
         type="file"
-        aria-label={zh ? "手續費報表" : "Gas report"}
+        aria-label={translate(zh, "Gas report")}
         accept=".json"
         onChange={(e) => void load(e.currentTarget.files?.[0])}
       />
       {invalid && (
         <p role="alert">
-          {zh
-            ? "請選擇此部署的有效報表。"
-            : "Choose a valid report for this deployment."}
+          {translate(zh, "Choose a valid report for this deployment.")}
         </p>
       )}
       {sample && (
         <p>
-          {sample.rooms} {zh ? "局" : "rooms"} · {sample.transactions}{" "}
-          {zh ? "筆交易" : "transactions"} · {formatEther(sample.wei)} ETH
+          {sample.rooms} {translate(zh, "rooms")} · {sample.transactions}{" "}
+          {translate(zh, "transactions")} · {formatEther(sample.wei)} ETH
         </p>
       )}
     </details>

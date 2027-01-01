@@ -1,6 +1,7 @@
 // Dave v3.0.0-beta.1 IDaveAppFactory and the associated v3 application.
 import { parseAbi, zeroAddress, zeroHash, isAddress } from "viem";
 import { mainnet, sepolia } from "viem/chains";
+import economy from "../../application/backend/economy.json" with { type: "json" };
 import networks from "../tokens/networks.json" with { type: "json" };
 import local from "../tokens/assets.json" with { type: "json" };
 
@@ -29,6 +30,7 @@ export function planFor(name, operator, hash) {
     name,
     hash,
     factory: p.factory,
+    versions: economy.versions,
     stagingBlocks: p.stagingBlocks,
     inputBox: networks.inputBox,
     assets: {

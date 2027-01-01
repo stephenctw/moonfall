@@ -1,6 +1,6 @@
 # Moonfall operations and recovery
 
-Start with the [deployment instructions](../README.md#deploy-to-devnet-testnet-or-mainnet). Use a disposable local chain first. Sepolia and mainnet configurations depend on beta Cartesi components. Treat mainnet as experimental.
+Start with the [deployment instructions](manual.md#deploy-to-devnet-testnet-or-mainnet). Use a disposable local chain first. Sepolia and mainnet configurations depend on beta Cartesi components. Treat mainnet as experimental.
 
 See [the handoff checklist](handoff.md) for service templates, release gates and rehearsal steps. Rebuild the guest and deploy matching frontend and relay versions for the resume query and compact settlement receipts.
 
@@ -56,7 +56,7 @@ The monitor caches executed outputs observed at a finalized block under `.moonfa
 ## Launch and restore checklist
 
 1. Archive the exact source revision, SDK and emulator versions, machine snapshot, SHA256SUMS, manifest, site deployment metadata and application deployment block. Keep independent copies. Verify the checksum against a trusted copy and the template hash against the chain.
-2. Prepare funded, independently operated PRT validators and matching Rollups Node services before signing. Verify the connected chain, application, InputBox and Dave addresses. Use the [registration command](../README.md#3-register-the-machine-and-run-validators) on every validator. Configure service startup and monitoring on the host. Registration alone does not run a validator.
+2. Prepare funded, independently operated PRT validators and matching Rollups Node services before signing. Verify the connected chain, application, InputBox and Dave addresses. Use the [registration command](manual.md#3-register-the-machine-and-run-validators) on every validator. Configure service startup and monitoring on the host. Registration alone does not run a validator.
 3. On a clean recovery host, restore the original snapshot, register against the same application, then sync from the deployment block using an RPC with historical access. Retain the old host until the new one catches up. Compare processed input counts, balances, locked stakes, withdrawal indices, the latest settlement notice and finalized outputs. Validate a sample proof. No player role key or operator signing secret is required to replay public inputs.
 4. Before enabling paid play, test a restore, a conflicting claim on isolated devnet, overlapping games, a missing audit, and both kinds of voucher claim. Exercise expected load and keep guest memory headroom. Room receipts, balances and withdrawal records still grow over time. The 256 MiB guest is not capacity-certified.
 5. Monitor the latest Ethereum block, input scan height, execution backlog, validator health and available ETH. Input scan lag is a warning signal, not proof that the node's execution or inspection response is correct. If a node fails, route the public API to a synchronized independent node for the same deployment. Continue processing existing games. Stop advertising new paid matches until the discrepancy is resolved.
@@ -78,7 +78,7 @@ Record the commit, frontend build, guest template hash, chain ID and application
 | Moderator to players | [Game](../application/backend/game.py), [Pack](../application/backend/pack.py) and [replay](../application/backend/replay.py) | Compare the submitted orders with the result independently. Cover a wrong victim, withheld audit, an interrupted deal, simultaneous night orders, ties and a move at the deadline. Record the penalized seat and balances. |
 | Browser and relay | [Relay](../infrastructure/networking/relay.mjs) and [replay sharing](../application/frontend/ReplayLink.tsx) | Open a link in a separate browser. Confirm the selected event and read-only view. Check that links contain no session data, that the moderator cannot send chat, and that a non-wolf cannot read wolf discussion. |
 | Portal to custody | [Assets](../infrastructure/tokens/assets.py), [payouts](../application/backend/rewards.py) and [monitor](../infrastructure/cartesi/keeper.mjs) | Trace a deposit, locked seats, payouts, host fee, withdrawal requests and both executed vouchers. Compare beneficiary addresses, amounts, output indices and token balance changes. Repeat each claim and confirm custody stays unchanged. |
-| Guest to validators | [Dispute rehearsal](../README.md#reproduce-a-dispute) and [offline reproduction](../README.md#reproduce-a-result-without-a-wallet) | Trace a disputed result from InputBox order to the finalized output. Record validator commitments and proof verification separately from the in-game challenge. |
+| Guest to validators | [Dispute rehearsal](manual.md#reproduce-a-dispute) and [offline reproduction](manual.md#reproduce-a-result-without-a-wallet) | Trace a disputed result from InputBox order to the finalized output. Record validator commitments and proof verification separately from the in-game challenge. |
 
 Run `./start test` and `./start soak --seconds 5 --rooms 24` first. Then run each command below on its own disposable local stack. Preserve logs and receipts before resetting the stack.
 
@@ -88,7 +88,7 @@ Run `./start test` and `./start soak --seconds 5 --rooms 24` first. Then run eac
 ./start devnet --test-dispute
 ```
 
-For a deployed Sepolia candidate run `./start test-sepolia --require-app` with the [deployment manifest and environment](../README.md#read-only-sepolia-integration). A network-only check leaves the application unverified. Record skipped checks explicitly. For each finding include the impacted seats or funds, reproduction steps, observed and expected results, fix revision and independent retest outcome.
+For a deployed Sepolia candidate run `./start test-sepolia --require-app` with the [deployment manifest and environment](manual.md#read-only-sepolia-integration). A network-only check leaves the application unverified. Record skipped checks explicitly. For each finding include the impacted seats or funds, reproduction steps, observed and expected results, fix revision and independent retest outcome.
 
 ## Mainnet rehearsal and evidence
 

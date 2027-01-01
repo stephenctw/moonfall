@@ -1,4 +1,5 @@
-import { hexToString, sha256, stringToHex, toHex } from "viem";
+import { createCartesiClient } from "./client.ts";
+import { hexToString, sha256, stringToHex } from "viem";
 import type { Game } from "../../application/frontend/model";
 
 type Receipt = {
@@ -18,19 +19,9 @@ export async function readArchive(
 ): Promise<Game> {
   let replay = cached?.id === receipt.id ? cached.replay : undefined;
   if (!replay) {
-    const response = await fetch(base + "/rpc", {
-      method: "POST",
-      signal: AbortSignal.timeout(10000),
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "cartesi_getOutput",
-        params: { application, output_index: toHex(BigInt(receipt.output)) },
-      }),
-    });
-    const { result } = await response.json();
-    const output = result?.data;
+    const output = await createCartesiClient(base, application).getOutput(
+      receipt.output,
+    );
     if (
       output?.decoded_data?.type !== "Notice" ||
       BigInt(output.index) !== BigInt(receipt.output)

@@ -6,14 +6,16 @@ import re
 from copy import deepcopy
 from dataclasses import asdict, dataclass
 
-from infrastructure.tokens.assets import UNIT, Assets
+from infrastructure.tokens.assets import Assets
 from infrastructure.validation import require
 
+from .commands import authorize
 from .game import Game, Phase
 from .queries import accounting, lobby, summary
 from .replay import verify, verify_timeout
 from .rewards import INITIAL, payouts, validate_stake
-from .rules import PACK_SEATS, SESSION_ACTIONS
+from .rules import PACK_SEATS
+from .settlement import settle
 
 
 @dataclass(slots=True)
@@ -119,40 +121,7 @@ class Registry:
         }
 
     def advance(self, actor, cmd, now, index=0, block=0):
-        require(
-            isinstance(cmd, dict)
-            and type(cmd.get("version")) is int
-            and cmd["version"] == 1
-        )
-        room, action, value = cmd.get("game"), cmd.get("action"), cmd.get("value")
-        require(isinstance(room, str) and re.fullmatch("[a-z0-9-]{1,32}", room))
-        require(isinstance(actor, str) and re.fullmatch("0x[0-9a-f]{40}", actor))
-        require(isinstance(action, str) and type(cmd.get("turn")) is int)
-        if action in ("timeout", "confirm", "challenge"):
-            require(value is None)
-        # Resolve the InputBox sender before gameplay. Replay and accounting use
-        # the owning seat, never the temporary transaction signer.
-        sessions = self.sessions.get(room, {})
-        if "owner" in cmd:
-            owner = cmd["owner"]
-            require(
-                action in SESSION_ACTIONS
-                and isinstance(owner, str)
-                and sessions.get(owner) == actor,
-                "Unauthorized game session",
-            )
-            actor = owner
-        if "session" in cmd:
-            session = cmd["session"]
-            require(
-                action in ("create", "join")
-                and isinstance(session, str)
-                and re.fullmatch("0x[0-9a-f]{40}", session)
-                and session != actor
-                and session != "0x" + "0" * 40
-                and session not in sessions.values(),
-                "Invalid game session",
-            )
+        room, action, value, actor, sessions = authorize(self.sessions, actor, cmd)
         funds = self.balances.get(actor, self.initial)
         charge = 0
         receipt = self.settled.get(room)
@@ -301,19 +270,7 @@ class Registry:
                         "index": index,
                     }
                 )
-        if g.result and g.phase != Phase.CLOSED:
-            g.result.update(index=index, block=block, time=now, payouts=payouts(g))
-            g.transition(Phase.CLOSED, now)
-            if action == "audit":
-                g.result["evidence"] = value
-            if self.assets:
-                # Provisional in the rollup. Only a finalized proof can move L1 funds.
-                for recipient, amount in g.result["payouts"].items():
-                    if recipient == "deployer":
-                        self.assets.profit += amount * UNIT
-                        continue
-                    self.balances[recipient] = self.balances.get(recipient, 0) + amount
-                g.result["credited"] = True
+        settle(g, self.assets, self.balances, action, value, index, block, now)
         if g.phase == Phase.CLOSED:
             self.sessions.pop(room, None)
         elif "session" in cmd:

@@ -1,0 +1,262 @@
+.opt-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.opt-in input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+details {
+  margin: 12px 0;
+  padding: 12px 16px;
+  background: #111e2b;
+  border-radius: 12px;
+}
+summary {
+  cursor: pointer;
+  color: #ffc374;
+}
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse at 60% 0%, #122332, transparent 69%), #080f18;
+}
+.icon {
+  width: 1.18em;
+  height: 1.18em;
+  vertical-align: -0.22em;
+  flex-shrink: 0;
+}
+.brand,
+.guide,
+.quiet,
+.next {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: auto;
+  margin: 0;
+}
+.brand {
+  color: #fff1d7;
+  font:
+    bold 29px Georgia,
+    serif;
+  letter-spacing: -1px;
+  padding: 0;
+  background: none;
+}
+.brand-stack {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.cartesi-credit {
+  color: #acbcd2;
+  font: 12px/1.5 system-ui;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+}
+.cartesi-credit b {
+  color: #90e3c6;
+}
+.cartesi-credit:hover,
+.cartesi-credit:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.brand .icon {
+  color: #ffc374;
+}
+.mode {
+  letter-spacing: 0.07em;
+  font-size: 10px;
+  color: #90e3c6;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #31504f;
+  background: #142d31;
+  padding: 5px 10px;
+  border-radius: 20px;
+}
+.mode:before {
+  content: "";
+  background: currentColor;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.wallet select,
+.quiet,
+.guide {
+  font-size: 14px;
+  border: 1px solid #364857;
+  padding: 10px 15px;
+  background: #142331;
+  color: #deebf3;
+}
+.quiet[aria-pressed="true"],
+.guide {
+  color: #ffd397;
+  border-color: #a5875a90;
+  background: #2f291f91;
+}
+.quiet:hover,
+.guide:hover,
+.room:hover {
+  border-color: #ffc374;
+}
+.hero,
+.phase {
+  background:
+    linear-gradient(90deg, #08121eb3, transparent 62%),
+    url(../moonfall.png) center 25% / cover;
+  border-radius: 20px;
+  box-shadow: inset 0 0 0 1px #b6cbe125;
+  overflow: hidden;
+}
+.hero {
+  padding: clamp(28px, 4vw, 56px);
+  margin-bottom: 30px;
+  min-height: min(29vw, 335px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+}
+.hero small {
+  letter-spacing: 0.21em;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.hero small:before {
+  content: "";
+  width: 32px;
+  height: 1px;
+  background: #eeb875;
+}
+.hero h1 {
+  margin: 12px 0 0;
+  font-size: clamp(48px, 6.6vw, 86px);
+}
+.hero p {
+  font-size: 17px;
+  margin: 6px 0 24px;
+  color: #f2e8da;
+}
+dialog {
+  width: min(460px, 92vw);
+  color: inherit;
+  background: #111e2b;
+  border: 1px solid #43556b;
+  border-radius: 20px;
+  padding: 24px;
+}
+dialog::backdrop {
+  background: #020710bc;
+}
+dialog h3 {
+  font-size: 19px;
+  color: #ffcf87;
+}
+.bar h2,
+.create h2,
+.chat h2 {
+  font-size: 25px;
+  margin: 0;
+}
+h2 .icon {
+  color: #ffc374;
+  margin-right: 4px;
+  width: 23px;
+}
+.lobby .bar,
+.village .bar {
+  margin: 4px 0 18px;
+}
+.lobby .bar .quiet {
+  font-size: 13px;
+}
+.empty {
+  min-height: 280px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  border-style: dashed;
+  background:
+    radial-gradient(ellipse at 50% 37%, #29323a66, transparent 70%), #0e1924;
+}
+.empty .icon {
+  width: 52px;
+  height: 52px;
+  color: #f3b469;
+  margin-bottom: 22px;
+  stroke-width: 1.2;
+  filter: drop-shadow(0 0 16px #ff880058);
+}
+.empty p {
+  text-align: center;
+}
+.create {
+  padding: 26px;
+  background: linear-gradient(138deg, #172838, #101b27);
+}
+.create h2 {
+  margin-bottom: 22px;
+}
+.create label {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: #bcc9d7;
+}
+.create input,
+.create select {
+  font-weight: 500;
+  color: #f7f4ee;
+}
+.create p {
+  margin-top: 0;
+  font-size: 14px;
+}
+.create button {
+  margin: 6px 0 0;
+  padding: 14px;
+}
+.occupancy {
+  text-align: right;
+  flex-shrink: 0;
+}
+.occupancy i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #344759;
+}
+.occupancy .filled {
+  background: #ffc374;
+}
+footer {
+  font-size: 13px;
+  text-align: center;
+}
+.room-nav {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.room-nav .back {
+  margin: 0;
+}
+.room-nav .guide {
+  margin-left: auto;
+}
