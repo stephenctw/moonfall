@@ -2,6 +2,8 @@
 
 This is a development snapshot. Keep rehearsals on disposable devnet accounts with mock CTSI. Paid release needs independent economic and security review and a multi-device rehearsal.
 
+See [distribution](distribution.md) for GitHub machine releases, Pages and the independent validator command. The source bundle below excludes GitHub workflows.
+
 ## Reproduce the snapshot
 
 Run `python3 scripts/handoff.py` to write `.moonfall/moonfall-handoff.zip` and print its SHA-256. Send the expected digest through a trusted channel. The zip includes the files listed in [package-files.txt](../ops/package-files.txt) and internal checksums. Review that list and the files before distributing any new snapshot. Local environment settings, Git history, CI workflows, node data, dependencies and recordings stay outside the bundle.

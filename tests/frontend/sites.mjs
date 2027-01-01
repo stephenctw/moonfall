@@ -23,6 +23,7 @@ try {
     const { output } = await build({
       root,
       mode: "production",
+      base: "./",
       envFile: false,
       logLevel: "error",
       build: { write: false },
@@ -38,8 +39,11 @@ try {
     await page.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== "https://game.invalid") return route.abort();
+      if (!url.pathname.startsWith("/moonfall/")) return route.abort();
       const file = files.get(
-        url.pathname === "/" ? "/index.html" : url.pathname,
+        url.pathname === "/moonfall/"
+          ? "/index.html"
+          : url.pathname.replace(/^\/moonfall\//, "/"),
       );
       if (!file) return route.fulfill({ status: 404 });
       const type = file.fileName.split(".").at(-1);
@@ -53,7 +57,7 @@ try {
         body: file.type === "chunk" ? file.code : Buffer.from(file.source),
       });
     });
-    await page.goto("https://game.invalid/");
+    await page.goto("https://game.invalid/moonfall/");
     await page
       .getByText(
         id === "1" ? "Ethereum mainnet · Real CTSI" : "Dave · Sepolia",
@@ -74,7 +78,7 @@ try {
       ),
     );
     assert.deepEqual(errors, []);
-    await page.goto("https://game.invalid/?view=learn");
+    await page.goto("https://game.invalid/moonfall/?view=learn");
     await page.getByRole("button", { name: /4 · 結算/ }).click();
     await page.getByText(/2,880/).waitFor();
     await page.getByRole("button", { name: "公佈 2" }).click();

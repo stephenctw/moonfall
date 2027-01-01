@@ -99,6 +99,7 @@ application/session-actions.json
 cartesi.toml
 dispute.toml
 docs/customizing.md
+docs/distribution.md
 docs/game-flow.html
 docs/game-flow.pdf
 docs/game-map.png
@@ -124,9 +125,13 @@ infrastructure/deployment/build.py
 infrastructure/deployment/deployment.ts
 infrastructure/deployment/devnet.py
 infrastructure/deployment/index.html
+infrastructure/deployment/ops.mjs
 infrastructure/deployment/protocol.mjs
+infrastructure/deployment/release.mjs
 infrastructure/deployment/run.mjs
 infrastructure/deployment/settings.mjs
+infrastructure/deployment/unpack.py
+infrastructure/deployment/validator.mjs
 infrastructure/deployment/wallet.js
 infrastructure/networking/duration.ts
 infrastructure/networking/names.ts
@@ -199,6 +204,7 @@ tests/frontend/classic.mjs
 tests/frontend/demo.mjs
 tests/frontend/devnet.mjs
 tests/frontend/discussion.test.mjs
+tests/frontend/distribution.test.mjs
 tests/frontend/economy.test.mjs
 tests/frontend/guest.mjs
 tests/frontend/guest.test.mjs

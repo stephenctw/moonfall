@@ -1,4 +1,4 @@
-import { archiveDigest, verifyArchive } from "./archive.mjs";
+import { machineHash, archiveDigest, verifyArchive } from "./archive.mjs";
 import { build, preview } from "vite";
 import { execFileSync } from "node:child_process";
 import {
@@ -54,26 +54,7 @@ async function snapshot(operator) {
   } finally {
     unlinkSync(path);
   }
-  // Hash the stored snapshot in the same emulator generation as the validator.
-  const result = execFileSync(
-    "docker",
-    [
-      "run",
-      "--rm",
-      "--network",
-      "none",
-      "--entrypoint",
-      "sh",
-      "-v",
-      resolve(".cartesi/image") + ":/image:ro",
-      "cartesi/rollups-runtime:0.12.0-beta.1@sha256:8f2572418b4aa0a1bf32f2833faa5892536df9c1c36a8af87071afa36908be54",
-      "-c",
-      "cartesi-machine --load=/image --initial-hash --max-mcycle=99999999999 2>&1",
-    ],
-    { encoding: "utf8" },
-  );
-  const hash = result.match(/^\d+: (0x[a-f0-9]{64})$/m)?.[1];
-  if (!hash) throw Error("Missing machine hash");
+  const hash = machineHash(".cartesi/image");
   const plan = planFor(name, operator, hash);
   const location = root + "/" + hash;
   mkdirSync(location, { recursive: true });
@@ -126,17 +107,21 @@ async function site(plan, app, url, config) {
   if (!Object.entries(plan.assets).every(([k, v]) => data.assets?.[k] === v))
     throw Error("Wrong guest configuration");
   const outDir = root + "/" + plan.hash + "/site";
-  run("npm", ["run", "build", "--", "--outDir", outDir, "--emptyOutDir"], {
-    env: {
-      ...process.env,
-      VITE_CHAIN_ID: String(chain.id),
-      VITE_APP: app,
-      VITE_NODE_URL: base,
-      VITE_RPC_URL: endpoint,
-      VITE_OPERATOR: plan.assets.operator,
-      VITE_CHAT_URL: config.chat || "",
+  run(
+    "npm",
+    ["run", "build", "--", "--base", "./", "--outDir", outDir, "--emptyOutDir"],
+    {
+      env: {
+        ...process.env,
+        VITE_CHAIN_ID: String(chain.id),
+        VITE_APP: app,
+        VITE_NODE_URL: base,
+        VITE_RPC_URL: endpoint,
+        VITE_OPERATOR: plan.assets.operator,
+        VITE_CHAT_URL: config.chat || "",
+      },
     },
-  });
+  );
   save(outDir + "/deployment.json", { ...plan, ...result });
   console.log("Serve only this directory over HTTPS:", outDir);
 }

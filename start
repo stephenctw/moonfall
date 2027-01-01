@@ -17,6 +17,9 @@ if [[ ${1:-} == deploy && ( $# == 1 || ${2:-} == --help ) ]]; then
 ./start deploy testnet|mainnet [0xOPERATOR] [--build-only]
 ./start deploy testnet|mainnet --resume
 ./start site testnet|mainnet [0xAPPLICATION https://YOUR-NODE]
+./start doctor [testnet|mainnet]
+./start fetch testnet|mainnet
+./start validator testnet|mainnet
 
 testnet uses Sepolia. mainnet uses real ETH and CTSI.
 Pass the public fee wallet address only. Review and sign locally in MetaMask.
@@ -27,6 +30,10 @@ fi
 if ! command -v npm >/dev/null; then echo 'Install Node.js 24 with npm first.'; exit 1; fi
 export PATH="$PWD/node_modules/.bin:$PATH"
 if ! cmp -s package-lock.json node_modules/.installed; then
+  if [[ ${1:-} == validator || -n ${CARTESI_DATABASE_CONNECTION:-} || -n ${CARTESI_AUTH_PRIVATE_KEY_FILE:-} ]]; then
+    echo 'Run ./start doctor before loading service credentials to install locked dependencies.'
+    exit 1
+  fi
   npm ci --no-audit --no-fund
   cp package-lock.json node_modules/.installed
 fi
@@ -55,6 +62,13 @@ if [[ ${1:-} == sepolia-build ]]; then
    set -- deploy testnet "${2:?Supply the public operator address}" --build-only
 fi
 case "${1:-devnet}" in
+ doctor|validator)
+   exec node infrastructure/deployment/ops.mjs "$@" ;;
+ fetch)
+   mkdir -p .moonfall
+   exec 9>.moonfall/build.lock
+   flock -n 9 || { echo 'Another Cartesi build is running.'; exit 1; }
+   exec node infrastructure/deployment/ops.mjs "$@" ;;
  devnet|local|demo)
    shift || true
    exec python3 -u infrastructure/deployment/devnet.py "$@" ;;
@@ -160,5 +174,5 @@ case "${1:-devnet}" in
    unset VITE_CHAIN_ID VITE_NODE_URL VITE_RPC_URL VITE_CHAT_URL VITE_OPERATOR
    export VITE_APP="${2:?Pass the local application address}"
    with_chat vite application/frontend --mode devnet --host 127.0.0.1 --port 5174 --strictPort ;;
- *) echo 'Use ./start [devnet [APP|--test|--test-pack|--test-portal|--test-wallet|--test-lifecycle|--test-dispute]|test-wallet|test-devnet|record|docs [--check]|storage-test|playground [village|dishonest|timeout|pack]|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify-match ROOM_OR_FILE|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
+ *) echo 'Use ./start [doctor [NETWORK]|fetch NETWORK|validator NETWORK|devnet [APP|--test|--test-pack|--test-portal|--test-wallet|--test-lifecycle|--test-dispute]|test-wallet|test-devnet|record|docs [--check]|storage-test|playground [village|dishonest|timeout|pack]|env|deploy devnet|deploy testnet|mainnet [OPERATOR] [--build-only]|site NETWORK [APP HTTPS_NODE]|test|soak [--seconds N --rooms N]|test-recovery|test-node-recovery APP ROOM|test-sepolia [--require-app]|prt|dispute|metrics APP ROOM...|monitor APP [--once]|keeper APP [--once] [--submit]|mock [ADDRESS]|web ADDRESS|verify-match ROOM_OR_FILE|verify ADDRESS|sepolia-build OPERATOR|sepolia-ui APP HTTPS_NODE]'; exit 1 ;;
 esac

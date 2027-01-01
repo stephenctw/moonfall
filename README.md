@@ -8,6 +8,18 @@
 
 **Paid rooms remain experimental.** The [payout comparison](docs/handoff.md#payout-comparison) checks whether a moderator and other seats can increase their total returns by withholding the audit. Independent review is still needed before paid launch.
 
+## Repository map
+
+| Directory | What lives here |
+| --- | --- |
+| [application/backend](application/backend/) | Python game rules, replay and payouts |
+| [application/frontend](application/frontend/) | React lobby, game table and wallet |
+| [infrastructure](infrastructure/) | Cartesi, token transfers, networking and deployment |
+| [tests](tests/) | Guest, browser and devnet scenarios |
+| [ops](ops/) and [.github/workflows](.github/workflows/) | Service templates, checks, releases and Pages |
+
+Run `./start doctor` to check local prerequisites. See [machine releases, validator setup and GitHub Pages](docs/distribution.md) for public hosting.
+
 ## Play Devnet
 
 Use Linux or WSL with Node.js 24, npm, Python 3.11+, flock and Docker with Compose, Buildx and riscv64 emulation. Start Docker, then run

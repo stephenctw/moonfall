@@ -1,0 +1,65 @@
+name: Release Moonfall machine
+on:
+  push:
+    tags: ['v*.*.*-testnet', 'v*.*.*-mainnet']
+permissions:
+  contents: read
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+  snapshot:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: ${{ endsWith(github.ref_name, '-mainnet') && 'mainnet' || 'testnet' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          platforms: riscv64,arm64
+      - uses: docker/setup-buildx-action@v4.4.1
+      - name: Build and verify the pinned network snapshot
+        env:
+          TESTNET_OPERATOR: ${{ vars.TESTNET_OPERATOR }}
+          MAINNET_OPERATOR: ${{ vars.MAINNET_OPERATOR }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(testnet|mainnet)$ ]] || exit 1
+          network="${GITHUB_REF_NAME##*-}"
+          ./start deploy "$network" --build-only
+          hash=$(jq -er .hash ".moonfall/$network/latest.json")
+          mkdir release
+          cp ".moonfall/$network/$hash/"{manifest.json,snapshot.tar.gz,SHA256SUMS} release/
+          (cd release && sha256sum -c SHA256SUMS)
+          python3 infrastructure/deployment/unpack.py release/snapshot.tar.gz "$RUNNER_TEMP/image"
+          node --input-type=module -e 'import {machineHash} from "./infrastructure/deployment/archive.mjs"; if(machineHash(process.argv[1])!==process.argv[2]) process.exit(1)' "$RUNNER_TEMP/image" "$hash"
+          echo "Machine hash $hash" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: machine
+          path: release/
+          if-no-files-found: error
+  publish:
+    needs: snapshot
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: machine
+          path: release
+      - name: Publish a new snapshot without overwriting an earlier release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum -c SHA256SUMS
+          hash=$(jq -er .hash manifest.json)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --latest=false \
+            --notes "Moonfall machine $hash from $GITHUB_SHA. Verify the operator and machine hash before deployment." \
+            manifest.json snapshot.tar.gz SHA256SUMS

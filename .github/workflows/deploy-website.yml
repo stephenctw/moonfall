@@ -1,0 +1,73 @@
+name: Publish Moonfall website
+on:
+  workflow_run:
+    workflows: ['Moonfall checks']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: moonfall-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_sha == github.sha &&
+      (vars.PAGES_NETWORK == 'testnet' || vars.PAGES_NETWORK == 'mainnet')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: ${{ vars.PAGES_NETWORK }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24'
+      - uses: docker/setup-qemu-action@v4.4.0
+        with:
+          platforms: riscv64,arm64
+      - name: Verify the release, chain, guest and site
+        env:
+          NETWORK: ${{ vars.PAGES_NETWORK }}
+          OPERATOR: ${{ vars.PAGES_OPERATOR }}
+          APP: ${{ vars.PAGES_APP }}
+          NODE_URL: ${{ vars.PAGES_NODE_URL }}
+          RPC_URL: ${{ vars.PAGES_RPC_URL }}
+          CHAT_URL: ${{ vars.PAGES_CHAT_URL }}
+          RELEASE: ${{ vars.PAGES_RELEASE }}
+          MACHINE_HASH: ${{ vars.PAGES_MACHINE_HASH }}
+        run: |
+          [[ "$NETWORK" == testnet || "$NETWORK" == mainnet ]] || exit 1
+          [[ "$CHAT_URL" == wss://* ]] || { echo 'Pages requires an external WSS relay'; exit 1; }
+          for key in OPERATOR APP NODE_URL RPC_URL CHAT_URL RELEASE MACHINE_HASH; do
+            export "${NETWORK^^}_$key=${!key}"
+          done
+          export "${NETWORK^^}_REPOSITORY=$GITHUB_REPOSITORY"
+          ./start fetch "$NETWORK"
+          ./start site "$NETWORK"
+          cp -r ".moonfall/$NETWORK/$MACHINE_HASH/site" public-site
+          tar -czf moonfall-frontend.tar.gz -C public-site .
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: moonfall-frontend
+          path: moonfall-frontend.tar.gz
+      - uses: actions/upload-pages-artifact@v5.0.1
+        with:
+          path: public-site
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v5.0.1
+        id: pages

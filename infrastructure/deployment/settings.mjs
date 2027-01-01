@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
 // Read only public deployment fields. Never source .env or export it to child processes.
-export function settings(network, env = process.env, path = ".env") {
+function fields(network, env = process.env, path = ".env") {
   if (!["testnet", "mainnet"].includes(network))
     throw Error("Choose testnet or mainnet");
   let file = {};
@@ -13,6 +13,20 @@ export function settings(network, env = process.env, path = ".env") {
   }
   const prefix = network.toUpperCase() + "_";
   const value = (key) => env[prefix + key] ?? file[prefix + key] ?? "";
+  return value;
+}
+
+export function releaseSettings(network, env = process.env, path = ".env") {
+  const value = fields(network, env, path);
+  return {
+    tag: value("RELEASE"),
+    hash: value("MACHINE_HASH"),
+    repository: value("REPOSITORY") || "stephenctw/moonfall",
+  };
+}
+
+export function settings(network, env = process.env, path = ".env") {
+  const value = fields(network, env, path);
   return {
     operator: value("OPERATOR"),
     app: value("APP"),
