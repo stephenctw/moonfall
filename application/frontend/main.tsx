@@ -1,5 +1,7 @@
+import { localMessage, Language, useChinese, phasesZh } from "./Language";
 import { funded, eligible, shortfall } from "../readiness";
 import { CartesiCredit } from "./CartesiCredit";
+import { Statistics } from "./Statistics";
 import { History, remember, rememberSettled } from "./History";
 import { Guide } from "./Guide";
 import { Icon } from "./Village";
@@ -7,7 +9,7 @@ import { Ambience } from "./Scene";
 import { Invite, Avatar, useProfile } from "./Social";
 import { Alerts } from "./Alerts";
 import { Transactions } from "../../infrastructure/wallet/Transactions";
-import { formatEther } from "viem";
+import { formatEther, isAddress, zeroAddress } from "viem";
 import { Funds, credit } from "../../infrastructure/tokens/Funds";
 import {
   app,
@@ -41,6 +43,8 @@ import {
 } from "../../infrastructure/networking/Waiting";
 import { CreateRoom, useRoomSettings } from "./CreateRoom";
 import { retainUntilFinal } from "../../infrastructure/cartesi/safety";
+import { Discover, Links, Feedback } from "./Discover";
+import { TurnClock } from "./turnClock";
 import { Table } from "./Game";
 import { duration, urgency } from "./Deadline";
 import { downloadSeat } from "./Backup";
@@ -61,6 +65,7 @@ function App({
   menu?: React.ReactNode;
   pool?: React.ReactNode;
 }) {
+  const zh = useChinese();
   const [who, choose] = useState(app ? "" : demos[0]),
     [id, open] = useState(/^[a-z0-9-]{1,32}$/.test(initial) ? initial : ""),
     [avatar, decorate] = useState(""),
@@ -74,6 +79,12 @@ function App({
     [page, turnPage] = useState(0),
     [history, historyPage] = useState(0),
     [mine, show] = useState(false);
+  const [privateRoom, restrict] = useState(false);
+  const [guests, invite] = useState("");
+  const [language, prefer] = useState("");
+  const [searchTerm, filterRooms] = useState("");
+  const [sizeFilter, filterSize] = useState(0);
+  const [depositFilter, filterDeposit] = useState("");
   const watch = id === initial && query.get("watch") === "1";
   const waiting = useWaiting(watch ? "" : who, g?.id === id ? id : "");
   // Restore only the last active seat in this tab, with the same connected wallet.
@@ -127,12 +138,29 @@ function App({
   const { room, edit, capacity, discussion, stake, fee, registration } =
     settings;
   const { lag } = registration;
-  const [now, setNow] = useState(0);
-  const clock = React.useRef(0);
+  const addresses = guests
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const invited = privateRoom
+    ? [who, ...addresses.map((p) => p.toLowerCase())]
+    : [];
+  const validRoster =
+    !privateRoom ||
+    (addresses.every((p) => isAddress(p)) &&
+      invited.length === capacity &&
+      new Set(invited).size === capacity &&
+      !invited.includes(zeroAddress) &&
+      !!who);
+  useEffect(() => {
+    restrict(false);
+    invite("");
+  }, [who]);
+  const [clock] = useState(() => new TurnClock());
+  const [{ now, stale }, setTime] = useState(() => clock.read());
   useEffect(() => {
     const tick = setInterval(() => {
-      if (clock.current)
-        setNow(Math.floor((Date.now() - clock.current) / 1000));
+      setTime(clock.read());
     }, 1000);
     return () => clearInterval(tick);
   }, []);
@@ -147,10 +175,16 @@ function App({
     window.addEventListener("offline", refresh);
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
+    window.addEventListener("pageshow", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    provider?.on("chainChanged", refresh);
     return () => {
       window.removeEventListener("offline", refresh);
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);
+      window.removeEventListener("pageshow", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      provider?.removeListener("chainChanged", refresh);
     };
   }, []);
   useEffect(() => {
@@ -176,6 +210,7 @@ function App({
           who,
           page,
           history,
+          resume: !!app && !id,
           mine,
           room: id,
           watch,
@@ -189,10 +224,7 @@ function App({
         }
         if (page !== data.page) turnPage(data.page);
         list(data);
-        const offsetMs = Date.now() - data.now * 1000;
-        clock.current =
-          app && clock.current ? Math.min(clock.current, offsetMs) : offsetMs;
-        setNow(Math.floor((Date.now() - clock.current) / 1000));
+        setTime(clock.observe(data.now));
         const detail =
           id && data.exists ? await inspect(id, cached) : undefined;
         if (active) {
@@ -273,9 +305,9 @@ function App({
   }
   function quickMatch() {
     return run(async () => {
-      const terms = { stake, fee, capacity, discussion };
+      const terms = { stake, fee, capacity, discussion, language };
       const match = bestRoom(
-        waiting.rooms,
+        waiting.rooms.filter((r) => !language || r.language === language),
         terms,
         who,
         Math.floor(Date.now() / 1000),
@@ -303,6 +335,8 @@ function App({
         action === "create"
           ? {
               id: room.trim().toLowerCase(),
+              invited,
+              language,
               stake,
               fee,
               revision: "new",
@@ -319,7 +353,11 @@ function App({
         avatar,
       );
       open(action === "leave" ? "" : terms.id);
-      if (action === "create") edit("");
+      if (action === "create") {
+        edit("");
+        restrict(false);
+        invite("");
+      }
     });
   }
   function play(
@@ -454,7 +492,20 @@ function App({
         (reserved.players.length === reserved.capacity
           ? reserved.players[0]
           : demos.find((p) => !reserved.players.includes(p)));
-  const games = lobby?.games || [];
+  const pageGames = lobby?.games || [];
+  const matchesFilter = (r: { id: string; capacity: number; stake: number }) =>
+    r.id.includes(searchTerm.trim().toLowerCase()) &&
+    (!sizeFilter || r.capacity === sizeFilter) &&
+    (!depositFilter || (depositFilter === "paid") === !!r.stake);
+  const games = pageGames.filter(matchesFilter);
+  const availableRooms = waiting.rooms.filter(
+    (r) =>
+      (!r.invited?.length || r.invited.includes(who)) &&
+      !pageGames.some((g) => g.id === r.id) &&
+      (!mine || r.players.includes(who)) &&
+      (r.players.includes(who) || !language || r.language === language) &&
+      matchesFilter(r),
+  );
   return (
     <main>
       <header>
@@ -468,15 +519,19 @@ function App({
         <small className="mode">
           {remote
             ? realFunds
-              ? "Ethereum mainnet · Real CTSI"
+              ? zh
+                ? "以太坊主網 · 真實 CTSI"
+                : "Ethereum mainnet · Real CTSI"
               : "Dave · Sepolia"
             : app
               ? "Dave · Devnet"
-              : "Local practice"}
+              : zh
+                ? "本機練習"
+                : "Local practice"}
         </small>
         <div className="wallet">
           <Ambience />
-          {who && <Alerts key={who} room={pending} now={now} />}
+          {who && <Alerts key={who} room={pending} now={now} open={open} />}
           {!app && who && lobby && (
             <span>
               {lobby.balances[who] ?? lobby.initial} {unit}
@@ -484,7 +539,7 @@ function App({
           )}
           {app ? (
             <button onClick={() => run(async () => choose(await connect()))}>
-              {who ? name(who) : "Connect MetaMask"}
+              {who ? name(who) : zh ? "連接 MetaMask" : "Connect MetaMask"}
             </button>
           ) : (
             <select
@@ -511,17 +566,21 @@ function App({
             pool
           ) : (
             <strong>
-              L2 available ·{" "}
+              {zh ? "L2 可用餘額 ·" : "L2 available ·"}{" "}
               {account
                 ? formatEther(credit(account, who)) + " " + unit
                 : who
                   ? "Loading…"
-                  : "Connect a wallet"}
+                  : zh
+                    ? "連接錢包"
+                    : "Connect a wallet"}
             </strong>
           )}
           {account && (
             <>
-              <span>{account.locked} locked</span>
+              <span>
+                {account.locked} {zh ? "已鎖定" : "locked"}
+              </span>
               <button
                 className="quiet"
                 onClick={() => {
@@ -533,18 +592,21 @@ function App({
                   }
                 }}
               >
-                Deposit / withdraw
+                {zh ? "存入／提領" : "Deposit / withdraw"}
               </button>
             </>
           )}
-          {offline && <span>Last known balance</span>}
+          {offline && (
+            <span>{zh ? "上次已知的餘額" : "Last known balance"}</span>
+          )}
         </div>
       )}
       {app && registering && account && gap > 0n && (
         <article>
           <strong>
-            This seat requires {registering.stake} {unit}. You have{" "}
-            {formatEther(credit(account, who))} available.
+            {zh ? "此座位需要" : "This seat requires"} {registering.stake}{" "}
+            {unit}. {zh ? "可用餘額" : "You have"}{" "}
+            {formatEther(credit(account, who))} {zh ? "" : "available."}
           </strong>
           <button
             onClick={() =>
@@ -553,7 +615,8 @@ function App({
               )
             }
           >
-            Deposit {formatEther(gap)} more {unit}
+            {zh ? "還需存入" : "Deposit"} {formatEther(gap)} {zh ? "" : "more"}{" "}
+            {unit}
           </button>
         </article>
       )}
@@ -576,14 +639,30 @@ function App({
       )}
       {!waiting.online && (
         <p role="status">
-          Waiting room relay offline. Existing matches remain playable.
+          {zh
+            ? "等候室已離線，正在進行的對局仍可繼續。"
+            : "Waiting room relay offline. Existing matches remain playable."}
         </p>
+      )}
+      {stale && !disconnected && !offline && (
+        <aside role="alert" className="lost-link">
+          {zh
+            ? "時間尚未同步。倒數為估計值，請盡快行動。"
+            : "Clock sync delayed. The countdown is estimated. Act promptly."}{" "}
+          <button onClick={() => update((v) => v + 1)}>
+            {zh ? "重新同步" : "Resync"}
+          </button>
+        </aside>
       )}
       {(disconnected || offline) && (
         <aside className="lost-link" role="alert">
-          Connection interrupted. Deadlines keep running. Reconnecting…{" "}
+          {zh
+            ? "連線中斷，倒數仍在繼續。正在重連…"
+            : "Connection interrupted. Deadlines keep running. Reconnecting…"}{" "}
           {offline}
-          <button onClick={() => update((v) => v + 1)}>Refresh now</button>
+          <button onClick={() => update((v) => v + 1)}>
+            {zh ? "立即更新" : "Refresh now"}
+          </button>
         </aside>
       )}
       {lobby && lobby.turns.length > 1 && (
@@ -596,20 +675,46 @@ function App({
           ))}
         </details>
       )}
+      {app && who && !id && account?.resume?.length ? (
+        <section
+          className="resume-list"
+          aria-label={zh ? "返回對局" : "Rejoin a game"}
+        >
+          <h2>{zh ? "你有進行中的對局" : "Your active games"}</h2>
+          {account.resume.map((r) => (
+            <button key={r.id} className="room" onClick={() => open(r.id)}>
+              <strong>
+                {zh ? "返回" : "Rejoin"} · {r.id}
+              </strong>
+              <span>
+                {r.moderating ? (zh ? "主持人 · " : "Moderator · ") : ""}
+                {zh ? (phasesZh[r.phase] ?? r.phase) : r.phase} ·{" "}
+                {duration(Math.max(0, r.deadline - now))}
+              </span>
+            </button>
+          ))}
+        </section>
+      ) : null}
       {app && who && !id && (
         <History key={"history-" + who} who={who} open={open} />
       )}
       {app && who && <GasReturn key={who} who={who} busy={busy} />}
-      {app && who && <Transactions who={who} />}
+      {app && who && (
+        <Transactions
+          who={who}
+          room={g?.id === id && !watch ? g : undefined}
+          now={now}
+        />
+      )}
       {app && who && lobby && who in lobby.balances && (
         <Funds key={who} {...{ who, lobby, busy, run, history, historyPage }} />
       )}
       {error && (
         <aside role="alert" onClick={() => warn("")}>
-          {error} ×
+          {localMessage(error, zh)} ×
         </aside>
       )}
-      {busy && <aside>Submitting action…</aside>}
+      {busy && <aside>{zh ? "正在送出行動…" : "Submitting action…"}</aside>}
       {id ? (
         <>
           <div className="room-nav">
@@ -620,7 +725,7 @@ function App({
                 warn("");
               }}
             >
-              ← All rooms
+              {zh ? "← 所有房間" : "← All rooms"}
             </button>
             {pending && pending.id !== id && (
               <button className="next" onClick={() => open(pending.id)}>
@@ -806,20 +911,35 @@ function App({
       ) : (
         <>
           <section className="hero">
-            <small>Werewolf · 6 or 9 seats</small>
-            <h1>Find the wolf.</h1>
-            <p>Classic has one wolf. Pack has two.</p>
-            <Guide demo={!!playDevnet} />
+            <small>
+              {zh ? "狼人殺 · 六人或九人" : "Werewolf · 6 or 9 seats"}
+            </small>
+            <h1>{zh ? "找出狼人。" : "Find the wolf."}</h1>
+            <p>
+              {zh
+                ? "經典六人局一狼，九人局雙狼。"
+                : "Classic has one wolf. Pack has two."}
+            </p>
+            <div className="language-bar">
+              <Guide demo={!!playDevnet} />
+              <Language />
+            </div>
           </section>
           {app && (
             <details className="journey">
               <summary>
                 First game ·{" "}
                 {!who
-                  ? "Connect a wallet"
+                  ? zh
+                    ? "連接錢包"
+                    : "Connect a wallet"
                   : needsDeposit
-                    ? "Fund your seat"
-                    : "Choose a room"}
+                    ? zh
+                      ? "存入座位押金"
+                      : "Fund your seat"
+                    : zh
+                      ? "選擇房間"
+                      : "Choose a room"}
               </summary>
               <ol>
                 <li>
@@ -854,7 +974,9 @@ function App({
               </ol>
             </details>
           )}
+          <Links />
           {menu}
+          {app && <Statistics />}
           <div className="layout lobby">
             <section>
               {released && (
@@ -864,7 +986,9 @@ function App({
               )}
               {app && (
                 <details>
-                  <summary>Review a settled match</summary>
+                  <summary>
+                    {zh ? "查看已結算的對局" : "Review a settled match"}
+                  </summary>
                   <label>
                     Room ID
                     <input
@@ -886,13 +1010,13 @@ function App({
                       })
                     }
                   >
-                    Load replay
+                    {zh ? "載入重播" : "Load replay"}
                   </button>
                 </details>
               )}
               <div className="bar">
                 <h2>
-                  <Icon id="people" /> Game rooms
+                  <Icon id="people" /> {zh ? "遊戲房間" : "Game rooms"}
                 </h2>
                 <button
                   className="quiet"
@@ -902,8 +1026,57 @@ function App({
                     turnPage(0);
                   }}
                 >
-                  {mine ? "Show all" : "My games"}
+                  {mine
+                    ? zh
+                      ? "顯示全部"
+                      : "Show all"
+                    : zh
+                      ? "我的對局"
+                      : "My games"}
                 </button>
+              </div>
+              <div className="room-filters">
+                <label>
+                  {zh ? "搜尋本頁" : "Search this page"}
+                  <input
+                    type="search"
+                    value={searchTerm}
+                    onChange={(e) => filterRooms(e.target.value)}
+                  />
+                </label>
+                <label>
+                  {zh ? "遊戲模式" : "Game mode"}
+                  <select
+                    value={sizeFilter}
+                    onChange={(e) => filterSize(+e.target.value)}
+                  >
+                    <option value="0">{zh ? "全部" : "All"}</option>
+                    <option value="6">Classic</option>
+                    <option value="9">Pack</option>
+                  </select>
+                </label>
+                <label>
+                  {zh ? "押金篩選" : "Stake filter"}
+                  <select
+                    value={depositFilter}
+                    onChange={(e) => filterDeposit(e.target.value)}
+                  >
+                    <option value="">{zh ? "全部" : "All"}</option>
+                    <option value="free">{zh ? "免費" : "Free"}</option>
+                    <option value="paid">{zh ? "有押金" : "Staked"}</option>
+                  </select>
+                </label>
+                <label>
+                  {zh ? "開房與配對語言" : "Room and matchmaking language"}
+                  <select
+                    value={language}
+                    onChange={(e) => prefer(e.target.value)}
+                  >
+                    <option value="">{zh ? "不限" : "Any"}</option>
+                    <option value="en">English</option>
+                    <option value="zh-Hant">繁體中文</option>
+                  </select>
+                </label>
               </div>
               {lobby && lobby.total > lobby.pageSize && (
                 <div className="bar">
@@ -924,50 +1097,72 @@ function App({
                   </button>
                 </div>
               )}
-              {waiting.rooms
-                .filter(
-                  (r) =>
-                    !games.some((g) => g.id === r.id) &&
-                    (!mine || r.players.includes(who)),
-                )
-                .map((r) => (
-                  <button
-                    key={r.id}
-                    className="room"
-                    onClick={() => open(r.id)}
-                  >
-                    <div>
-                      {r.id}
-                      {r.invited?.length ? " · Rematch" : ""}
-                      <p>
-                        {r.players.length}/{r.capacity} ready ·{" "}
-                        {r.stake ? r.stake + " " + unit : "Free"}
-                      </p>
-                    </div>
-                    <small>
-                      {r.starting
-                        ? "Starting"
-                        : r.players.length === r.capacity
-                          ? "Ready"
-                          : "Waiting"}{" "}
-                      →
-                    </small>
-                  </button>
-                ))}
-              {!games.length &&
-                !waiting.rooms.some(
-                  (r) => !mine || r.players.includes(who),
-                ) && (
-                  <article className="empty">
-                    <Icon id="fire" />
-                    <h3>{mine ? "No games of yours here" : "No rooms yet"}</h3>
+              {availableRooms.map((r) => (
+                <button key={r.id} className="room" onClick={() => open(r.id)}>
+                  <div>
+                    {r.id}
+                    {r.invited?.length
+                      ? zh
+                        ? " · 限邀請"
+                        : " · Invite only"
+                      : ""}
+                    {r.language &&
+                      (r.language === "en" ? " · English" : " · 繁體中文")}
+                    {r.created &&
+                      r.players.length >= 3 &&
+                      r.players.length < r.capacity &&
+                      now > r.created && (
+                        <p>
+                          {zh
+                            ? "依目前加入速度預估還需 "
+                            : "At this join rate, about "}
+                          {duration(
+                            Math.ceil(
+                              ((now - r.created) *
+                                (r.capacity - r.players.length)) /
+                                (r.players.length - 1),
+                            ),
+                          )}
+                        </p>
+                      )}
                     <p>
-                      {mine
-                        ? "Show all rooms to find a seat."
-                        : "Start a game to gather your village."}
+                      {r.players.length}/{r.capacity} ready ·{" "}
+                      {r.stake ? r.stake + " " + unit : "Free"}
                     </p>
-                  </article>
-                )}
+                  </div>
+                  <small>
+                    {r.starting
+                      ? "Starting"
+                      : r.players.length === r.capacity
+                        ? "Ready"
+                        : "Waiting"}{" "}
+                    →
+                  </small>
+                </button>
+              ))}
+              {!games.length && !availableRooms.length && (
+                <article className="empty">
+                  <Icon id="fire" />
+                  <h3>
+                    {searchTerm || sizeFilter || depositFilter || language
+                      ? zh
+                        ? "沒有符合的房間"
+                        : "No matching rooms"
+                      : mine
+                        ? zh
+                          ? "沒有你的對局"
+                          : "No games of yours here"
+                        : zh
+                          ? "目前沒有房間"
+                          : "No rooms yet"}
+                  </h3>
+                  <p>
+                    {mine
+                      ? "Show all rooms to find a seat."
+                      : "Start a game to gather your village."}
+                  </p>
+                </article>
+              )}
               {games.map((r) => (
                 <button
                   key={r.id}
@@ -1014,6 +1209,52 @@ function App({
             </section>
             <CreateRoom
               settings={settings}
+              privateRoom={privateRoom}
+              validRoster={validRoster}
+              access={
+                app && (
+                  <section>
+                    <label className="opt-in">
+                      <input
+                        type="checkbox"
+                        checked={privateRoom}
+                        onChange={(e) => restrict(e.target.checked)}
+                      />
+                      {zh ? "限受邀錢包" : "Invite only"}
+                    </label>
+                    {privateRoom && (
+                      <>
+                        <label>
+                          {zh
+                            ? "其他玩家的公開錢包地址"
+                            : "Guest wallet addresses"}{" "}
+                          · {addresses.length}/{capacity - 1}
+                          <textarea
+                            rows={4}
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            value={guests}
+                            onChange={(e) => invite(e.target.value)}
+                            aria-invalid={!validRoster}
+                          />
+                        </label>
+                        <p>
+                          {zh
+                            ? "每行一個不同的錢包地址，無需加入自己。邀請名單會傳至等候室伺服器，報名時所有地址會公開。"
+                            : "Enter one distinct public address per guest. Your wallet is included automatically. The relay receives the list and registration publishes the roster."}
+                        </p>
+                        {!validRoster && (
+                          <p role="status">
+                            {zh
+                              ? "請檢查地址數量、格式與重複項目。"
+                              : "Check the address count, format and duplicates."}
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </section>
+                )
+              }
               nameField={nameField}
               disabled={!who || !waiting.online || busy}
               quick={() => void quickMatch()}
@@ -1022,6 +1263,7 @@ function App({
           </div>
         </>
       )}
+      <Feedback />
       <footer>
         {realFunds ? (
           "Ethereum mainnet. Stakes, forfeitures and gas cost real funds."
@@ -1031,7 +1273,7 @@ function App({
               ? remote
                 ? "Use a Sepolia test wallet."
                 : "Use a local development wallet."
-              : "Switch seats at the top to play all six roles in this browser."}{" "}
+              : "Switch seats at the top to play all seats in this browser."}{" "}
             Test credits have no monetary value.
           </>
         )}
@@ -1050,7 +1292,9 @@ const Devnet =
     ? React.lazy(() => import("./Showcase"))
     : null;
 createRoot(document.getElementById("root")!).render(
-  playDevnet && Devnet ? (
+  ["learn", "explore"].includes(query.get("view") ?? "") ? (
+    <Discover explore={query.get("view") === "explore"} />
+  ) : playDevnet && Devnet ? (
     <React.Suspense fallback={<p>Loading Devnet…</p>}>
       <Devnet lobby={App} />
     </React.Suspense>

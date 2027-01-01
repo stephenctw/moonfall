@@ -1,3 +1,4 @@
+import { useChinese, rolesZh } from "./Language";
 import { type Game } from "./model";
 import { usePlayerName } from "../../infrastructure/networking/players";
 
@@ -58,12 +59,13 @@ export function Village({
   const name = usePlayerName();
   const players = Object.keys(g.keys);
   const voting = g.phase === "vote";
+  const zh = useChinese();
   const votes = Object.values(g.votes);
   return (
     <section id="village" className="village">
       <div className="bar">
         <h2>
-          <Icon id="people" /> The village
+          <Icon id="people" /> {zh ? "村莊" : "The village"}
         </h2>
         <small>
           {voting
@@ -124,24 +126,35 @@ export function Village({
                 </h3>
                 <p>
                   {!g.moderator
-                    ? "Awaiting draw"
+                    ? zh
+                      ? "等待抽籤"
+                      : "Awaiting draw"
                     : p === g.moderator
-                      ? "Moderator"
+                      ? zh
+                        ? "主持人"
+                        : "Moderator"
                       : fallen
-                        ? "Fallen" + (role ? " · " + labels[role] : "")
+                        ? (zh ? "出局" : "Fallen") +
+                          (role ? " · " + (zh ? rolesZh : labels)[role] : "")
                         : role
-                          ? labels[role]
-                          : "Alive"}
+                          ? (zh ? rolesZh : labels)[role]
+                          : zh
+                            ? "存活"
+                            : "Alive"}
                 </p>
               </div>
               {voting && g.alive.includes(p) && (
                 <div className="ballot">
                   <b>
                     {g.candidates.includes(p)
-                      ? count + (count === 1 ? " vote" : " votes")
+                      ? count + (zh ? " 票" : count === 1 ? " vote" : " votes")
                       : "Off ballot"}
                   </b>
-                  {g.votes[p] && <p>Voted for {name(g.votes[p])}</p>}
+                  {g.votes[p] && (
+                    <p>
+                      {zh ? "投給" : "Voted for"} {name(g.votes[p])}
+                    </p>
+                  )}
                 </div>
               )}
               {selectable && (

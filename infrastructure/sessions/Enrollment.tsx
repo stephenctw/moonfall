@@ -1,3 +1,4 @@
+import { useChinese } from "../../application/frontend/Language";
 import { keepGasSeat, preparePublic } from "./signers";
 import { rpc } from "../wallet/client";
 import { formatEther, type LocalAccount } from "viem";
@@ -22,6 +23,7 @@ export function Enrollment({
   children: React.ReactNode;
   stake: number;
 }) {
+  const zh = useChinese();
   const dialog = useRef<HTMLDialogElement>(null);
   const [password, protect] = useState("");
   const [enabled, enable] = useState(false);
@@ -99,13 +101,24 @@ export function Enrollment({
           ref={dialog}
           aria-labelledby="sign-title"
         >
-          <small>First game transaction</small>
-          <h2 id="sign-title">Signing for this game</h2>
+          <small>{zh ? "本局首筆交易" : "First game transaction"}</small>
+          <h2 id="sign-title">
+            {zh ? "本局簽名方式" : "Signing for this game"}
+          </h2>
           <p>
-            Registration{" "}
-            {stake ? "locks " + stake + " " + unit : "is free of stakes"} and
-            costs gas. If registration stays incomplete, stakes return after
-            timeout. Gas is spent even then.
+            {zh ? (
+              <>
+                {stake ? "報名將鎖定 " + stake + " " + unit : "本局免押金"}
+                ，仍須支付交易費。若未滿員，逾時後會退還押金，但不退交易費。
+              </>
+            ) : (
+              <>
+                Registration{" "}
+                {stake ? "locks " + stake + " " + unit : "is free of stakes"}{" "}
+                and costs gas. If registration stays incomplete, stakes return
+                after timeout. Gas is spent even then.
+              </>
+            )}
           </p>
           <label className="opt-in">
             <input
@@ -117,7 +130,7 @@ export function Enrollment({
                 warn("");
               }}
             />
-            Auto-sign this game
+            {zh ? "僅本局自動簽名" : "Auto-sign this game"}
           </label>
           <p>
             {enabled
@@ -134,7 +147,7 @@ export function Enrollment({
               </p>
               {!draft ? (
                 <button disabled={working} onClick={generate}>
-                  Create one-game gas wallet
+                  {zh ? "建立單局手續費錢包" : "Create one-game gas wallet"}
                 </button>
               ) : (
                 <>
@@ -146,7 +159,9 @@ export function Enrollment({
                     also return unused ETH in this tab.
                   </p>
                   <details>
-                    <summary>Reveal gas wallet backup</summary>
+                    <summary>
+                      {zh ? "顯示手續費錢包助記詞" : "Reveal gas wallet backup"}
+                    </summary>
                     <code>{draft.phrase}</code>
                   </details>
                   <label className="opt-in">
@@ -177,7 +192,7 @@ export function Enrollment({
           )}
           {error && <p role="alert">{error}</p>}
           <label>
-            Optional backup passphrase
+            {zh ? "備份密碼（選填）" : "Optional backup passphrase"}
             <input
               type="password"
               autoComplete="new-password"
@@ -199,14 +214,14 @@ export function Enrollment({
             }
             onClick={enroll}
           >
-            Continue to MetaMask
+            {zh ? "前往 MetaMask" : "Continue to MetaMask"}
           </button>
           <button
             disabled={working}
             className="quiet"
             onClick={() => dialog.current?.close()}
           >
-            Cancel
+            {zh ? "取消" : "Cancel"}
           </button>
         </dialog>
       )}

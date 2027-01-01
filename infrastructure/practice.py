@@ -7,7 +7,9 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 
 from application.backend.registry import Registry
-from application.backend.rewards import INITIAL
+from application.backend.rewards import INITIAL, PACK_MARGIN
+from application.backend.rules import PACK_SEATS
+from infrastructure.cartesi.verify_match import check
 from infrastructure.validation import require
 
 
@@ -41,6 +43,16 @@ class PracticeRegistry(Registry):
             if cmd["action"] == "settle":
                 self.settle(cmd["game"])
             else:
+                # Old simulated Pack deposits used a larger gas estimate.
+                # Normalize only the replayed practice setting, never signed inputs.
+                if (
+                    cmd["action"] == "create"
+                    and cmd.get("capacity") == PACK_SEATS
+                    and cmd.get("stake")
+                ):
+                    cmd["fee"] = min(
+                        cmd.get("fee", 100), cmd["stake"] * PACK_MARGIN // 300
+                    )
                 # Existing practice journals may predate signed join terms.
                 if cmd["action"] == "join":
                     game = self.games[cmd["game"]]
@@ -157,6 +169,22 @@ class Handler(SimpleHTTPRequestHandler):
                 self.headers.get("Host") in {f"localhost:{port}", f"127.0.0.1:{port}"}
             )
             n = int(self.headers["Content-Length"])
+            if self.path == "/verify-match":
+                require(0 < n <= 4 * 1024 * 1024)
+                require(self.headers.get("Origin") == "http://" + self.headers["Host"])
+                try:
+                    return self.reply(check(self.rfile.read(n)))
+                except (
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    IndexError,
+                    AttributeError,
+                    StopIteration,
+                    OverflowError,
+                    RecursionError,
+                ):
+                    return self.reply({"error": "Replay rejected"}, 400)
             require(0 < n <= 8192)
             body = json.loads(self.rfile.read(n))
             if self.path == "/inspect":
@@ -168,7 +196,7 @@ class Handler(SimpleHTTPRequestHandler):
                 )
             actor, cmd = body["actor"], body["command"]
             require(
-                self.path == "/play" and actor in [f"0x{i:040x}" for i in range(1, 7)]
+                self.path == "/play" and actor in [f"0x{i:040x}" for i in range(1, 10)]
             )
             self.reply(state.advance(actor, cmd, practice_time()))
         except (ValueError, KeyError, TypeError, RecursionError) as e:

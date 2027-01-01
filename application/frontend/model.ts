@@ -22,6 +22,12 @@ export type Lobby = {
   cleared: string[];
   exists: boolean;
   turns: Room[];
+  resume?: {
+    id: string;
+    phase: string;
+    deadline: number;
+    moderating: boolean;
+  }[];
   now: number;
   profit: string;
   withdrawals: Record<
@@ -89,6 +95,7 @@ export type Game = {
   }[];
   result: {
     orders?: MapText;
+    time?: number;
     timeout?: "round" | "turn";
     missing?: string;
     pending?: string[];

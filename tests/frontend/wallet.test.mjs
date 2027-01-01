@@ -395,7 +395,7 @@ test("wallet match history deduplicates results and stores no game secrets", asy
       status: "verified",
       roles: { [who]: "V" },
       winner: "village",
-      payouts: { [who]: 2900 },
+      payouts: { [who]: 2800 },
       evidence: "private",
     },
   };
@@ -404,7 +404,7 @@ test("wallet match history deduplicates results and stores no game secrets", asy
   remember(g, app);
   assert.equal(Object.keys(localStorage).length, 1);
   assert.deepEqual(JSON.parse(Object.values(localStorage)[0]), [
-    { id: g.id, role: "V", result: "Win", net: 400, time: 10 },
+    { id: g.id, role: "V", result: "Win", net: 300, time: 10 },
   ]);
 });
 
@@ -558,4 +558,31 @@ test("a missing transaction needs a delay, unused nonce and explicit acknowledgm
   await wallet.reconcile(pending);
   assert.equal(wallet.entries()[0].stage, "Dropped");
   delete window.confirm;
+});
+
+test("turn warnings distinguish a delayed transaction from an accepted input, a prior turn and a different room", () => {
+  const current = { id: "east", turn: 7, deadline: 200 };
+  const move = { ...tx, turn: 7, label: "move · east", sent: 10000 };
+  assert.equal(wallet.delayedTurn(move, current, 169, 54999), false);
+  assert.equal(wallet.delayedTurn(move, current, 170, 11000), true);
+  assert.equal(wallet.delayedTurn(move, current, 120, 55000), true);
+  assert.equal(
+    wallet.delayedTurn(
+      { ...move, stage: "Mined · waiting for game" },
+      current,
+      201,
+    ),
+    true,
+  );
+  for (const change of [
+    { turn: 6 },
+    { label: "move · northeast" },
+    { stage: "Accepted" },
+    { stage: "Rejected" },
+    { stage: "Replaced" },
+  ])
+    assert.equal(
+      wallet.delayedTurn({ ...move, ...change }, current, 201),
+      false,
+    );
 });

@@ -1,3 +1,4 @@
+import { useChinese, rolesZh, phasesZh } from "./Language";
 import { DemoBalance, DemoFunding, DemoPool } from "./DemoFunding";
 import { lastWords } from "../../infrastructure/networking/speech.mjs";
 import { PackTurn } from "./PackTurn";
@@ -64,6 +65,7 @@ function Match({
   const [target, pick] = useState("");
   const chat = useDiscussion(snapshot);
   const g = snapshot?.game;
+  const zh = useChinese();
   const name = (p: string) => snapshot?.names[p] ?? p;
   const expired = !!g && now >= g.deadline;
   const discussing = g?.phase === "vote" && now < g.vote_opens;
@@ -198,7 +200,7 @@ function Match({
       <main className="demo">
         <header>
           <button className="back" onClick={leave}>
-            ← Back to lobby
+            {zh ? "← 返回大廳" : "← Back to lobby"}
           </button>
           {g?.capacity === 9 && <Guide demo pack />}
           <Ambience />
@@ -250,14 +252,24 @@ function Match({
               <div className="demo-board">
                 <article id="turn-controls" key={g.phase}>
                   <small>
-                    {g.round ? "Round " + g.round + " · " : ""}
+                    {g.round
+                      ? zh
+                        ? "第 " + g.round + " 回合 · "
+                        : "Round " + g.round + " · "
+                      : ""}
                     {g.stage === "ballot" &&
                     ["night", "resolve"].includes(g.phase)
-                      ? "Ballot response · " + name(g.victim) + " voted out"
-                      : phases[g.phase]}
+                      ? zh
+                        ? "投票結算 · " + name(g.victim) + " 被放逐"
+                        : "Ballot response · " + name(g.victim) + " voted out"
+                      : (zh ? phasesZh : phases)[g.phase]}
                   </small>
                   {chat.talking && !who && (
-                    <p>Hear the village out before the votes come in.</p>
+                    <p>
+                      {zh
+                        ? "投票前，先聽聽大家的意見。"
+                        : "Hear the village out before the votes come in."}
+                    </p>
                   )}
                   {closed ? (
                     <>
@@ -267,14 +279,22 @@ function Match({
                         className="quiet"
                         onClick={restart}
                       >
-                        Rematch
+                        {zh ? "再玩一局" : "Rematch"}
                       </button>
                     </>
                   ) : expired ? (
-                    <p>Waiting for the timeout keeper…</p>
+                    <p>
+                      {zh ? "等待處理逾時…" : "Waiting for the timeout keeper…"}
+                    </p>
                   ) : discussing ? (
                     <>
-                      <h2>Discuss suspects · Vote in {g.vote_opens - now}s</h2>
+                      <h2>
+                        {zh
+                          ? "討論嫌疑人 · 距離投票還有 "
+                          : "Discuss suspects · Vote in "}
+                        {g.vote_opens - now}
+                        {zh ? " 秒" : "s"}
+                      </h2>
                       {mode === "solo" &&
                         secret === "S" &&
                         g.alive.includes(humans[0]) && (
@@ -287,17 +307,20 @@ function Match({
                         {mode === "duo"
                           ? "Player " + (humans.indexOf(who) + 1) + " · "
                           : ""}
-                        {name(who)}’s turn
+                        {zh ? "輪到" + name(who) : name(who) + "’s turn"}
                       </h2>
                       {busy ? (
-                        <p>Submitting move…</p>
+                        <p>{zh ? "送出行動中…" : "Submitting move…"}</p>
                       ) : !secret && mode === "solo" ? (
-                        <p>Reading your role…</p>
+                        <p>{zh ? "正在讀取身分…" : "Reading your role…"}</p>
                       ) : !secret ? (
                         <>
                           <p>
-                            Pass the device to {name(who)} before opening the
-                            role.
+                            {zh
+                              ? "請先將裝置交給 " + name(who) + " 再查看身分。"
+                              : "Pass the device to " +
+                                name(who) +
+                                " before opening the role."}
                           </p>
                           <button
                             disabled={busy}
@@ -307,12 +330,12 @@ function Match({
                                 .catch((e) => fail(String(e)))
                             }
                           >
-                            Show my role
+                            {zh ? "查看我的身分" : "Show my role"}
                           </button>
                         </>
                       ) : (
                         <>
-                          <strong>{labels[secret]}</strong>
+                          <strong>{(zh ? rolesZh : labels)[secret]}</strong>
                           {secret === "S" && <Vision g={g} who={who} />}
                           {g.capacity === 9 && g.phase === "night" ? (
                             <PackTurn
@@ -326,13 +349,19 @@ function Match({
                             <>
                               <p>
                                 {g.phase === "vote"
-                                  ? g.capacity === 9
-                                    ? "Which player is a wolf? Your vote is public."
-                                    : "Who is the wolf? Your vote is public."
+                                  ? zh
+                                    ? "誰是狼人？投票結果會公開。"
+                                    : g.capacity === 9
+                                      ? "Which player is a wolf? Your vote is public."
+                                      : "Who is the wolf? Your vote is public."
                                   : actions[secret]
-                                    ? actions[secret] +
-                                      " · Choose another living player."
-                                    : "Submit Noop to pass without revealing your role."}
+                                    ? zh
+                                      ? "選擇另一名存活玩家進行襲擊。"
+                                      : actions[secret] +
+                                        " · Choose another living player."
+                                    : zh
+                                      ? "送出 Noop 以隱藏身分並跳過行動。"
+                                      : "Submit Noop to pass without revealing your role."}
                               </p>
                               {options.length > 0 && (
                                 <select
@@ -340,7 +369,9 @@ function Match({
                                   value={target}
                                   onChange={(e) => pick(e.target.value)}
                                 >
-                                  <option value="">Choose a player</option>
+                                  <option value="">
+                                    {zh ? "選擇玩家" : "Choose a player"}
+                                  </option>
                                   {options.map((p) => (
                                     <option key={p} value={p}>
                                       {name(p)}
@@ -353,8 +384,12 @@ function Match({
                                 onClick={() => submit(target)}
                               >
                                 {g.phase === "vote"
-                                  ? "Cast public vote"
-                                  : (actions[secret] ?? "Noop")}
+                                  ? zh
+                                    ? "公開投票"
+                                    : "Cast public vote"
+                                  : zh && actions[secret]
+                                    ? "襲擊"
+                                    : (actions[secret] ?? "Noop")}
                               </button>
                             </>
                           )}{" "}
@@ -366,12 +401,17 @@ function Match({
                       <h2 aria-live="polite">
                         {g.phase === "check"
                           ? g.victim
-                            ? g.fallen.map(name).join(", ") + " eliminated"
-                            : "Everyone survived"
+                            ? g.fallen.map(name).join(", ") +
+                              (zh ? " 出局" : " eliminated")
+                            : zh
+                              ? "全員生還"
+                              : "Everyone survived"
                           : g.stage === "ballot" &&
                               ["night", "resolve"].includes(g.phase)
-                            ? "Resolving the vote"
-                            : phases[g.phase]}
+                            ? zh
+                              ? "投票結算中"
+                              : "Resolving the vote"
+                            : (zh ? phasesZh : phases)[g.phase]}
                       </h2>
                       {farewell ? (
                         <p>{name(farewell)} · Give your last words in chat.</p>

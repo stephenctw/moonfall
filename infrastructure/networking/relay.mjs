@@ -1,5 +1,6 @@
 // Loopback only. No transcripts, audio files or game commands.
-import { canSpeak, canWhisper } from "./speech.mjs";
+import { readArchive } from "../cartesi/archive.ts";
+import { canSpeak, canWhisper, canText, discussionEnds } from "./speech.mjs";
 import { profileStore } from "./profiles.mjs";
 import { waitingRelay } from "./waiting.mjs";
 import { WebSocketServer, WebSocket } from "ws";
@@ -21,7 +22,12 @@ const server = new WebSocketServer({
   port: port + 100,
   maxPayload: 4096,
 });
+// Bounded off-chain cache of the public membership needed after a settlement.
+const closed = new Map();
 async function inspect(room) {
+  const prior = closed.get(room);
+  if (prior && discussionEnds(prior) > Date.now() / 1000) return prior;
+  closed.delete(room);
   const response = app
     ? await fetch(nodeUrl + "/inspect/" + app, {
         method: "POST",
@@ -40,6 +46,19 @@ async function inspect(room) {
     ? JSON.parse(hexToString(result.reports[0].payload))
     : result;
   if (!response.ok || game.error) throw Error("Inspect unavailable");
+  if (app && game.settled === true && game.id === room) {
+    const archive = await readArchive(nodeUrl, app, game);
+    const view = {
+      id: room,
+      phase: "closed",
+      moderator: archive.moderator,
+      keys: archive.keys,
+      result: { time: archive.result.time, roles: !!archive.result.roles },
+    };
+    if (closed.size >= 100) closed.delete(closed.keys().next().value);
+    closed.set(room, view);
+    return view;
+  }
   return game;
 }
 const profiles = profileStore(app);
@@ -48,9 +67,19 @@ const waiting = waitingRelay(
   async (id) => (await inspect("?" + JSON.stringify({ room: id }))).exists,
   profiles.save,
 );
+// Practice can advance independently of the relay host clock.
+function chatTime(game) {
+  return !app && Number.isSafeInteger(game.now)
+    ? game.now
+    : Math.floor(Date.now() / 1000);
+}
 async function member(room, actor) {
   const game = await inspect(room);
-  return game.id === room && !!game.keys?.[actor] && game.phase !== "closed";
+  return (
+    game.id === room &&
+    !!game.keys?.[actor] &&
+    (game.phase !== "closed" || chatTime(game) < discussionEnds(game))
+  );
 }
 server.on("connection", (socket, req) => {
   socket.on("error", () => socket.terminate());
@@ -142,7 +171,9 @@ server.on("connection", (socket, req) => {
         voiceState = inspect(room);
         refreshAt = Date.now() + 500;
       }
-      if (!canSpeak(await voiceState, actor)) return;
+      const snapshot = await voiceState;
+      if (!(binary ? canSpeak : canText)(snapshot, actor, chatTime(snapshot)))
+        return;
       const text = binary ? "" : data.toString().trim().slice(0, 400);
       if (!binary && !text) return;
       for (const peer of server.clients) {

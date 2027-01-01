@@ -137,6 +137,14 @@ class CleanupTests(MatchCase):
                 process(self.state, data)
             process(self.state, request(b, dict(challenge, replay=replay), 202))
             self.assertEqual(self.state.balances, before)
+            stats = self.state.inspect("@statistics")
+            self.assertEqual((stats["settled"], stats["active"]), (1, 0))
+            self.assertEqual((stats["challenged"], stats["challenges"]), (1, 2))
+            amounts = notice["result"]["payouts"]
+            self.assertEqual(int(stats["fees"]), amounts.get("deployer", 0))
+            self.assertEqual(
+                int(stats["returns"]) + int(stats["fees"]), sum(amounts.values())
+            )
             self.assertFalse(self.state.games)
 
     def test_clock_correction_cannot_backdate_practice_inputs(self):

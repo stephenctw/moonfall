@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { app, chain, unit } from "../../infrastructure/deployment/deployment";
 import type { Game } from "./model";
+import { localMessage, useChinese, rolesZh } from "./Language";
 import { labels } from "./Scene";
 import { inspect } from "../../infrastructure/cartesi/network";
 type Entry = {
@@ -105,9 +106,11 @@ export function History({
   who: string;
   open: (id: string) => void;
 }) {
+  const zh = useChinese();
   const [rows, set] = useState(() => load(who));
   useEffect(() => {
     const refresh = () => set(load(who));
+    refresh();
     window.addEventListener("moonfall-history", refresh);
     window.addEventListener("storage", refresh);
     return () => {
@@ -116,11 +119,13 @@ export function History({
     };
   }, [who]);
   if (!rows.length) return null;
+  const wins = rows.filter((r) => r.result === "Win").length;
+  const played = wins + rows.filter((r) => r.result === "Loss").length;
   const mods = rows.filter((r) => r.role === "Moderator");
   const roles = Object.entries(labels)
     .filter(([code]) => code !== "?")
     .map(([code, label]) => ({
-      label,
+      label: zh ? rolesZh[code] : label,
       count: rows.filter((r) => r.role === code).length,
     }))
     .sort((a, b) => b.count - a.count);
@@ -128,29 +133,46 @@ export function History({
   return (
     <details>
       <summary>
-        My matches · {rows.filter((r) => r.result === "Win").length} wins ·{" "}
-        {rows.filter((r) => r.result === "Loss").length} losses ·{" "}
+        {zh ? "我的對局" : "My matches"} · {wins} {zh ? "勝" : "wins"} ·{" "}
+        {played - wins} {zh ? "敗" : "losses"} ·{" "}
         {rows.reduce((sum, r) => sum + r.net, 0)} {unit}
       </summary>
       <p>
-        Lifetime on this browser · {rows.length} recorded · Before gas and
-        subject to finality
+        {zh ? "此瀏覽器紀錄" : "Lifetime on this browser"} · {rows.length} ·{" "}
+        {zh
+          ? "未扣手續費，以最終結算為準"
+          : "Before gas and subject to finality"}
       </p>
+      {!!played && (
+        <>
+          <label>
+            {zh
+              ? "勝率（已驗證的玩家對局）"
+              : "Win rate in verified player games"}{" "}
+            · {Math.round((100 * wins) / played)}%
+            <progress value={wins} max={played} />
+          </label>
+        </>
+      )}
       {!!top.length && (
         <p>
-          Most played · {top.map((r) => r.label).join(", ")} ({top[0].count})
+          {zh ? "最常扮演" : "Most played"} ·{" "}
+          {top.map((r) => r.label).join(", ")} ({top[0].count})
         </p>
       )}
       {!!mods.length && (
         <p>
-          Moderator · {mods.filter((r) => !r.moderatorFault).length}/
-          {mods.length} games without a recorded moderator fault
+          {zh ? "主持人" : "Moderator"} ·{" "}
+          {mods.filter((r) => !r.moderatorFault).length}/{mods.length}{" "}
+          {zh
+            ? "場無主持人違規紀錄"
+            : "games without a recorded moderator fault"}
         </p>
       )}
-      <p>Latest 100 results</p>
+      <p>{zh ? "最近 100 場" : "Latest 100 results"}</p>
       {rows.slice(0, 100).map((r) => (
         <button className="room" key={r.id} onClick={() => open(r.id)}>
-          {r.id} · {r.result} · {r.net} {unit}
+          {r.id} · {localMessage(r.result, zh)} · {r.net} {unit}
         </button>
       ))}
     </details>

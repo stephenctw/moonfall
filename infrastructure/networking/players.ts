@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 
 export const demos = Array.from(
-  { length: 6 },
+  { length: 9 },
   (_, i) => "0x" + String(i + 1).padStart(40, "0"),
 );
 export const name = (p: string) =>

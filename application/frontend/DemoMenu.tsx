@@ -1,3 +1,4 @@
+import { useChinese } from "./Language";
 import { useState } from "react";
 import {
   cleanName,
@@ -26,7 +27,15 @@ const prompts: Record<Mode, string> = {
   cheat: "The village appears to win immediately",
   wrongVillager: "The wolf survives and the village votes",
 };
+const zhModes: Record<Mode, [string, string]> = {
+  solo: ["單人遊戲", "和電腦玩家一起玩"],
+  duo: ["雙人同機", "兩人輪流操作"],
+  watch: ["觀戰", "觀看電腦玩家對戰"],
+  cheat: ["謊報狼人死亡", "村民看似立即獲勝"],
+  wrongVillager: ["謊報另一名村民死亡", "狼人仍在場，村民繼續投票"],
+};
 export function DemoMenu({ launch }: { launch: Launch }) {
+  const zh = useChinese();
   const [avatars, decorate] = useState(["", ""]);
   const [capacity, size] = useState(6);
   const [setup, choose] = useState<"solo" | "duo">();
@@ -47,18 +56,24 @@ export function DemoMenu({ launch }: { launch: Launch }) {
             launch(setup, names, capacity, avatars.slice(0, names.length));
           }}
         >
-          <small>{titles[setup]}</small>
+          <small>{zh ? zhModes[setup][0] : titles[setup]}</small>
           <select
             aria-label="Table size"
             value={capacity}
             onChange={(e) => size(Number(e.target.value))}
           >
-            <option value="6">Classic · 6 seats · 2,500 mCTSI per seat</option>
-            <option value="9">Pack · 9 seats</option>
+            <option value="6">
+              {zh
+                ? "經典六人局 · 每席 2,500 mCTSI"
+                : "Classic · 6 seats · 2,500 mCTSI per seat"}
+            </option>
+            <option value="9">{zh ? "九人局 · 9 席" : "Pack · 9 seats"}</option>
           </select>
           {(setup === "solo"
-            ? ["Your name"]
-            : ["Player 1 name", "Player 2 name"]
+            ? [zh ? "你的名字" : "Your name"]
+            : zh
+              ? ["玩家一", "玩家二"]
+              : ["Player 1 name", "Player 2 name"]
           ).map((label, i) => (
             <div key={label}>
               <Avatar
@@ -81,7 +96,7 @@ export function DemoMenu({ launch }: { launch: Launch }) {
           ))}
           {error && <p role="alert">{error}</p>}
           <div className="bar">
-            <button type="submit">Start match</button>
+            <button type="submit">{zh ? "開始對局" : "Start match"}</button>
             <button
               type="button"
               onClick={() => {
@@ -89,7 +104,7 @@ export function DemoMenu({ launch }: { launch: Launch }) {
                 warn("");
               }}
             >
-              Cancel
+              {zh ? "取消" : "Cancel"}
             </button>
           </div>
         </form>
@@ -102,19 +117,21 @@ export function DemoMenu({ launch }: { launch: Launch }) {
         mode === "solo" || mode === "duo" ? choose(mode) : launch(mode, [])
       }
     >
-      {titles[mode]}
-      <span>{prompts[mode]}</span>
+      {zh ? zhModes[mode][0] : titles[mode]}
+      <span>{zh ? zhModes[mode][1] : prompts[mode]}</span>
     </button>
   );
   return (
     <section className="demo-menu">
-      <small>Play Devnet · No MetaMask needed</small>
+      <small>
+        {zh ? "本機遊戲 · 無需 MetaMask" : "Play Devnet · No MetaMask needed"}
+      </small>
       <div>
         {choice("solo")}
         {choice("duo")}
         {choice("watch")}
       </div>
-      <small>Catch a cheating moderator</small>
+      <small>{zh ? "揪出作弊主持人" : "Catch a cheating moderator"}</small>
       <div className="cheating-options">
         {choice("cheat")}
         {choice("wrongVillager")}

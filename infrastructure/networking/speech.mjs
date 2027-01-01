@@ -26,6 +26,22 @@ export function speaker(g, now = Math.floor(Date.now() / 1000)) {
       next: g.alive[index + 1],
     };
 }
+// After the audit only table members can discuss the result. Never reopen audio.
+export function discussionEnds(g) {
+  const stamp = g.result?.time;
+  return g.phase === "closed" && g.result?.roles && Number.isSafeInteger(stamp)
+    ? stamp + 120
+    : 0;
+}
+export function canText(g, actor, now = Math.floor(Date.now() / 1000)) {
+  if (g.phase !== "closed") return canSpeak(g, actor, now);
+  return (
+    !!g.keys[actor] &&
+    actor !== g.moderator &&
+    now >= g.result.time &&
+    now < discussionEnds(g)
+  );
+}
 export function canSpeak(g, actor, now) {
   if (actor === g.moderator || !g.keys[actor] || g.phase === "closed")
     return false;

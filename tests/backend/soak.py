@@ -7,9 +7,28 @@ from dataclasses import asdict
 from random import Random
 from resource import RUSAGE_SELF, getrusage
 
+from application.backend.queries import PAGE_SIZE
 from application.backend.registry import Registry
 from infrastructure.tokens.assets import UNIT, config
 from tests.backend.transcript import completed
+
+
+def check_night_turns(state, batch, players):
+    # All first-night deadlines are equal. The lobby preserves room creation
+    # order for ties. The fixture draws the first wallet as moderator.
+    for who in players:
+        view = state.inspect(
+            "?" + json.dumps({"who": who, "mine": True, "resume": True})
+        )
+        assert view["total"] == len(batch) and view["locked"] == 2500 * len(batch)
+        expected = [m.room for m in batch if m.players[0] != who][:PAGE_SIZE]
+        active = view["resume"]
+        assert len(active) == min(5, len(batch))
+        assert [r["id"] for r in active][: len(expected[:5])] == expected[:5]
+        assert all(r["phase"] == "night" for r in active)
+        actual = [turn["id"] for turn in view["turns"]]
+        assert actual == expected, (who, expected, actual)
+    assert state.inspect("@accounting")["difference"] == "0"
 
 
 def run(seconds, rooms):
@@ -38,12 +57,7 @@ def run(seconds, rooms):
                 inputs += 1
                 state.advance(actor, cmd, count + step + 1, inputs)
             if step == 17:
-                view = state.inspect(
-                    "?" + json.dumps({"who": players[1], "mine": True})
-                )
-                assert view["total"] == rooms and view["locked"] == 2500 * rooms
-                assert len(view["turns"]) == min(rooms, 20)
-                assert state.inspect("@accounting")["difference"] == "0"
+                check_night_turns(state, batch, players)
         for match in batch:
             game = state.games[match.room]
             assert game.result["payouts"] == match.game.result["payouts"]
@@ -57,11 +71,14 @@ def run(seconds, rooms):
                 count + step + 2,
                 inputs,
             )
-            assert state.settled[match.room]["challenges"] == [match.players[2]]
+            assert state.inspect(match.room)["challenges"] == [match.players[2]]
         count += rooms
         totals = state.inspect("@accounting")
         assert totals["difference"] == "0" and totals["locked"] == "0"
         assert int(totals["profit"]) == count * 600 * UNIT
+        stats = state.inspect("@statistics")
+        assert stats["settled"] == stats["challenges"] == stats["challenged"] == count
+        assert int(stats["fees"]) == count * 600
         assert len(state.settled) == count and not state.games and not state.sessions
         now = time.monotonic()
         if now >= report_at or now - started >= seconds:

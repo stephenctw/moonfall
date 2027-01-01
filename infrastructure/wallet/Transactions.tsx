@@ -1,8 +1,25 @@
 import { chain } from "../deployment/deployment";
 import { formatEther } from "viem";
 import { useEffect, useState } from "react";
-import { entries, sync, pendingTx, reconcile } from "./transactions";
-export function Transactions({ who }: { who: string }) {
+import type { Game } from "../../application/frontend/model";
+import { useChinese } from "../../application/frontend/Language";
+import {
+  delayedTurn,
+  entries,
+  sync,
+  pendingTx,
+  reconcile,
+} from "./transactions";
+export function Transactions({
+  who,
+  room,
+  now,
+}: {
+  who: string;
+  room?: Game;
+  now: number;
+}) {
+  const zh = useChinese();
   const [error, warn] = useState("");
   const [rows, display] = useState(entries);
   useEffect(() => {
@@ -30,6 +47,7 @@ export function Transactions({ who }: { who: string }) {
   }, [who]);
   const mine = rows.filter((tx) => tx.who === who);
   if (!mine.length) return null;
+  const delayed = room && mine.find((tx) => delayedTurn(tx, room, now));
   const transfer = mine.find((tx) =>
     ["Deposit", "Approval", "Withdrawal", "Claim"].includes(tx.label),
   );
@@ -37,6 +55,21 @@ export function Transactions({ who }: { who: string }) {
   return (
     <>
       {error && <p role="alert">{error}</p>}
+      {delayed && (
+        <p className="lost-link" role="alert">
+          {delayed.label} ·{" "}
+          {delayed.stage === "Submitted"
+            ? zh
+              ? "尚未上鏈。請檢查 MetaMask 內的交易狀態，不要重複送出。"
+              : "Pending on L1. Check the existing transaction in MetaMask before retrying."
+            : zh
+              ? "已上鏈，等待 Cartesi 判定。請勿重送。"
+              : "Mined on L1. Waiting for Cartesi acceptance. Do not resubmit."}{" "}
+          {zh
+            ? "以輸入時間判定是否逾時。"
+            : "The input timestamp determines whether the move was on time."}
+        </p>
+      )}
       {failed && (
         <p role="alert">
           {mine[0].label} · {mine[0].stage}. Refresh the room and check the

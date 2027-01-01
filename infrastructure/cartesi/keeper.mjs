@@ -1,3 +1,4 @@
+import { checkHeartbeat, checkHealth, incidents } from "./incidents.mjs";
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 // Read-only by default. An explicit --submit authorizes timeout inputs only.
 import {
@@ -34,7 +35,6 @@ if (monitor && submit)
   throw Error("The accounting monitor cannot submit transactions");
 const once = process.argv.includes("--once");
 const rpc = createPublicClient({ chain, transport: http(url) });
-if ((await rpc.getChainId()) !== chain.id) throw Error("Unexpected network");
 const abi = parseAbi([
   "function addInput(address,bytes) returns(bytes32)",
   "function getInputBox() view returns(address)",
@@ -43,29 +43,40 @@ const abi = parseAbi([
 ]);
 const read = (address, functionName, ...args) =>
   rpc.readContract({ address, abi, functionName, args });
-const inputBox = await read(app, "getInputBox");
-if (inputBox.toLowerCase() !== networks.inputBox)
-  throw Error("Unexpected InputBox");
-let wallet, account;
-if (submit) {
-  if (
-    remote &&
-    (!process.env.KEEPER_RPC || !isAddress(process.env.KEEPER_ACCOUNT || ""))
-  )
-    throw Error("Configure a dedicated signer RPC and KEEPER_ACCOUNT");
-  if (
-    !remote &&
-    !/anvil/i.test(await rpc.request({ method: "web3_clientVersion" }))
-  )
-    throw Error("Expected local Anvil");
-  wallet = createWalletClient({
-    chain,
-    transport: http(process.env.KEEPER_RPC || url),
-  });
-  if ((await wallet.getChainId()) !== chain.id)
-    throw Error("Wrong signing network");
-  account = process.env.KEEPER_ACCOUNT || (await wallet.getAddresses())[8];
+let inputBox, wallet, account;
+async function initialize() {
+  if ((await rpc.getChainId()) !== chain.id) throw Error("Unexpected network");
+  inputBox = await read(app, "getInputBox");
+  if (inputBox.toLowerCase() !== networks.inputBox)
+    throw Error("Unexpected InputBox");
+
+  if (submit) {
+    if (
+      remote &&
+      (!process.env.KEEPER_RPC || !isAddress(process.env.KEEPER_ACCOUNT || ""))
+    )
+      throw Error("Configure a dedicated signer RPC and KEEPER_ACCOUNT");
+    if (
+      !remote &&
+      !/anvil/i.test(await rpc.request({ method: "web3_clientVersion" }))
+    )
+      throw Error("Expected local Anvil");
+    wallet = createWalletClient({
+      chain,
+      transport: http(process.env.KEEPER_RPC || url),
+    });
+    if ((await wallet.getChainId()) !== chain.id)
+      throw Error("Wrong signing network");
+    account = process.env.KEEPER_ACCOUNT || (await wallet.getAddresses())[8];
+  }
 }
+if (!monitor) await initialize();
+const report = incidents({
+  app,
+  chain: chain.id,
+  endpoint: monitor ? process.env.MOONFALL_ALERT_WEBHOOK : undefined,
+});
+let issue;
 async function inspect(body) {
   const response = await fetch(base + "/inspect/" + app, {
     method: "POST",
@@ -84,12 +95,12 @@ async function inspect(body) {
 // performance hint for monitoring and never authorizes a game input.
 const checkpoint =
   ".moonfall/claims-" + chain.id + "-" + app.toLowerCase() + ".json";
-async function reconcile(token) {
+async function reconcile(token, retry = true) {
   const totals = await inspect("@accounting");
   let outstanding = 0n,
     waiting = 0;
   const finalized = await rpc.getBlock({ blockTag: "finalized" });
-  const blockNumber = await rpc.getBlockNumber();
+  const blockNumber = await rpc.getBlockNumber({ cacheTime: 0 });
   let known = new Set();
   if (remote) {
     try {
@@ -146,10 +157,19 @@ async function reconcile(token) {
     scanned !== BigInt(totals.issued) ||
     BigInt(totals.difference) !== 0n ||
     expected !== custody
-  )
+  ) {
+    // L1 custody, guest totals and paginated vouchers can move between reads.
+    // Retry the whole scan with a fresh head before reporting a discrepancy.
+    if (retry) {
+      console.warn("Rechecking custody against a fresh snapshot");
+      await pause(1000);
+      return reconcile(token, false);
+    }
+    issue = "custody_mismatch";
     throw Error(
       "Reconciliation mismatch. Check pending deposits, direct transfers and node lag before investigating a deficit.",
     );
+  }
   if (remote) {
     mkdirSync(".moonfall", { recursive: true });
     const tmp = checkpoint + "." + process.pid;
@@ -167,7 +187,17 @@ async function reconcile(token) {
 const sent = new Map();
 
 async function tick() {
+  issue = "network";
+  if (monitor) await initialize();
   const block = await rpc.getBlock();
+  if (monitor) {
+    issue = "node_health";
+    console.log(
+      "Input scan lag in blocks",
+      await checkHealth({ app, block, base, remote }),
+    );
+  }
+  issue = "application";
   const visible = new Set();
   let assets;
   for (let page = 0; ; page++) {
@@ -181,7 +211,16 @@ async function tick() {
           (chain.id === 1 ? networks.mainnet : networks.testnet).token)
     )
       throw Error("Application chain mismatch");
-    if (monitor) return reconcile(assets.token);
+    if (monitor) {
+      issue = "accounting_scan";
+      await reconcile(assets.token);
+      const heartbeat = process.env.MOONFALL_VALIDATOR_HEARTBEAT;
+      if (heartbeat) {
+        issue = "validator_heartbeat";
+        checkHeartbeat(heartbeat);
+      }
+      return;
+    }
     for (const g of view.games) {
       if (!g.deadline) continue;
       const key = g.id + "/" + g.turn;
@@ -218,8 +257,22 @@ async function tick() {
 do {
   try {
     await tick();
+    if (monitor) await report(null);
+    if (!once)
+      console.log(
+        JSON.stringify({
+          service: monitor ? "monitor" : "keeper",
+          chain: chain.id,
+          app,
+          status: "heartbeat",
+          at: new Date().toISOString(),
+        }),
+      );
   } catch (error) {
-    console.error("Keeper warning", error.shortMessage || error.message);
+    if (monitor) {
+      console.error("Monitor warning", issue);
+      await report(issue);
+    } else console.error("Keeper warning", error.shortMessage || error.message);
     if (once) process.exitCode = 1;
   }
   if (!once) await pause(monitor ? 60000 : 6000);

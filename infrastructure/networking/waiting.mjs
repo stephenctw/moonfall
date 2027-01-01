@@ -117,6 +117,7 @@ export function waitingRelay(app, registered, save = () => {}) {
           nickname = "",
           capacity = 6,
           discussion = 0,
+          language = "",
           avatar = "",
           invited = [],
         } = JSON.parse(data.toString());
@@ -157,6 +158,7 @@ export function waitingRelay(app, registered, save = () => {}) {
           !avatars.includes(avatar) ||
           ![6, 9].includes(capacity) ||
           ![0, 15, 30, 60].includes(discussion) ||
+          !["", "en", "zh-Hant"].includes(language) ||
           !validTerms(capacity, stake, fee)
         )
           throw Error();
@@ -180,6 +182,7 @@ export function waitingRelay(app, registered, save = () => {}) {
           discussion,
           avatar,
           invited.join(","),
+          ...(language ? [language] : []),
           nonce,
         ].join(" / ");
         if (
@@ -217,6 +220,8 @@ export function waitingRelay(app, registered, save = () => {}) {
           rooms.set(id, {
             id,
             players: [who],
+            created: now(),
+            language,
             invited,
             capacity,
             discussion,
@@ -237,6 +242,7 @@ export function waitingRelay(app, registered, save = () => {}) {
             r.expires <= now() ||
             r.starting ||
             invited.join(",") !== r.invited.join(",") ||
+            language !== r.language ||
             capacity !== r.capacity ||
             discussion !== r.discussion ||
             stake !== r.stake ||

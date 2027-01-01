@@ -34,7 +34,7 @@ export function Backup({
     }
   }
   return (
-    <details>
+    <details id="seat-backup">
       <summary>Back up or restore this seat</summary>
       <p>
         InputBox stores submitted actions. Save your private game key before

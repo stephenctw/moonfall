@@ -1,3 +1,4 @@
+import { useChinese, localMessage } from "./Language";
 import { lastWords } from "../../infrastructure/networking/speech.mjs";
 import { PackTurn } from "./PackTurn";
 import { app, unit } from "../../infrastructure/deployment/deployment";
@@ -39,6 +40,7 @@ export function Controls({
   pick: (player: string) => void;
   options: string[];
 }) {
+  const zh = useChinese();
   const name = usePlayerName();
   const remaining = g.deadline - now;
   const closed = g.phase === "closed",
@@ -53,7 +55,7 @@ export function Controls({
         value={options.includes(target) ? target : ""}
         onChange={(e) => pick(e.target.value)}
       >
-        <option value="">Choose a player</option>
+        <option value="">{zh ? "選擇玩家" : "Choose a player"}</option>
         {options.map((p) => (
           <option key={p} value={p}>
             {name(p)}
@@ -64,7 +66,7 @@ export function Controls({
         disabled={!options.includes(target)}
         onClick={() => submit(target)}
       >
-        {action}
+        {zh && action === "Hunt" ? "襲擊" : action}
       </button>
     </>
   );
@@ -85,16 +87,24 @@ export function Controls({
   if (closed)
     return (
       <>
-        <h2>{g.result.winner ? g.result.winner + " wins" : g.result.status}</h2>
+        <h2>
+          {g.result.winner
+            ? zh
+              ? g.result.winner === "wolf"
+                ? "狼人獲勝"
+                : "好人獲勝"
+              : g.result.winner + " wins"
+            : localMessage(g.result.status ?? "", zh)}
+        </h2>
         {g.result.violations?.map((v, i) => (
           <p key={i}>
-            {v.reason} · {name(v.actor)}{" "}
+            {localMessage(v.reason, zh)} · {name(v.actor)}{" "}
             {v.expected &&
               "expected " + name(v.expected) + " / got " + name(v.actual!)}
           </p>
         ))}
         <p>
-          {chain ||
+          {localMessage(chain || "", zh) ||
             (!app
               ? g.result.settled
                 ? "Practice credits released"
@@ -109,24 +119,29 @@ export function Controls({
           !g.challenges.includes(who) && (
             <div>
               <p>
-                Rechecks the recorded result once. This does not reverse payouts
-                or open a Dave tournament.
+                {zh
+                  ? "重新驗證一次對局紀錄。派彩不會撤銷，也不會啟動 Dave 驗證競賽。"
+                  : "Rechecks the recorded result once. This does not reverse payouts or open a Dave tournament."}
               </p>
               <button onClick={() => play("challenge")}>
-                Challenge · replay again
+                {zh ? "提出挑戰 · 重新驗證" : "Challenge · replay again"}
               </button>
             </div>
           )}
-        <p>Challenges logged · {g.challenges.length}</p>
+        <p>
+          {zh ? "已記錄挑戰" : "Challenges logged"} · {g.challenges.length}
+        </p>
       </>
     );
   // A browser clock alone must never trigger release of the evidence key.
   // A timeout input moves the guest into audit before we publish it.
   if (remaining <= 0)
     return app ? (
-      <button onClick={() => play("timeout")}>Submit timeout</button>
+      <button onClick={() => play("timeout")}>
+        {zh ? "送出逾時處理" : "Submit timeout"}
+      </button>
     ) : (
-      <p>Closing expired room…</p>
+      <p>{zh ? "正在關閉逾時房間…" : "Closing expired room…"}</p>
     );
   if (
     g.phase === "lobby" &&
@@ -176,7 +191,10 @@ export function Controls({
     return <p>Waiting for {expected}.</p>;
   }
   if (g.phase === "confirm" && g.pending.includes(who)) {
-    if (!secret) return <p>Checking your encrypted role…</p>;
+    if (!secret)
+      return (
+        <p>{zh ? "正在確認加密身分…" : "Checking your encrypted role…"}</p>
+      );
     if (!validRole(g, secret))
       return <p>Role could not be verified. Confirmation withheld.</p>;
     return automatic("confirm");
@@ -204,6 +222,6 @@ export function Controls({
   if (g.phase === "vote" && now < g.vote_opens)
     return <p>Discuss suspects · Voting opens in {g.vote_opens - now}s</p>;
   if (g.phase === "vote" && g.pending.includes(who))
-    return order("Cast public vote", (p) => play("vote", p));
+    return order(zh ? "公開投票" : "Cast public vote", (p) => play("vote", p));
   return <p>Next · {expected}</p>;
 }

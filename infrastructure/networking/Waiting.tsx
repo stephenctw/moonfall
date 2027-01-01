@@ -1,3 +1,4 @@
+import { useChinese } from "../../application/frontend/Language";
 import { inspect } from "../cartesi/network";
 import { funded } from "../../application/readiness";
 import { validTerms } from "../../application/economy";
@@ -12,6 +13,8 @@ import { Enrollment } from "../sessions/Enrollment";
 import { duration } from "./duration";
 
 export type WaitingRoom = {
+  language?: string;
+  created?: number;
   capacity: number;
   discussion: number;
   invited?: string[];
@@ -38,7 +41,14 @@ type Action =
   | "done";
 type Terms = Pick<
   WaitingRoom,
-  "id" | "stake" | "fee" | "revision" | "capacity" | "discussion" | "invited"
+  | "id"
+  | "stake"
+  | "fee"
+  | "revision"
+  | "capacity"
+  | "discussion"
+  | "invited"
+  | "language"
 >;
 
 type Roster = Record<string, string>;
@@ -57,9 +67,10 @@ export function NameField({
   value: string;
   change: (s: string) => void;
 }) {
+  const zh = useChinese();
   return (
     <label>
-      Display name
+      {zh ? "顯示名稱" : "Display name"}
       <input
         maxLength={20}
         autoComplete="nickname"
@@ -131,6 +142,7 @@ export function useWaiting(who: string, activeRoom = "") {
               /^[a-z0-9-]{1,32}$/.test(r.id) &&
               Array.isArray(r.players) &&
               Array.isArray(r.ready) &&
+              ["", "en", "zh-Hant"].includes(r.language ?? "") &&
               r.players.length > 0 &&
               validInvite(r.invited, r.capacity) &&
               [6, 9].includes(r.capacity) &&
@@ -194,7 +206,16 @@ export function useWaiting(who: string, activeRoom = "") {
   async function reserve(
     action: Action,
     who: string,
-    { id, stake, fee, revision, capacity, discussion, invited = [] }: Terms,
+    {
+      id,
+      stake,
+      fee,
+      revision,
+      capacity,
+      discussion,
+      language = "",
+      invited = [],
+    }: Terms,
     rawName = "",
     avatar = "",
   ) {
@@ -237,6 +258,7 @@ export function useWaiting(who: string, activeRoom = "") {
       discussion,
       avatar,
       invited.join(","),
+      ...(language ? [language] : []),
       challenge,
     ].join(" / ");
     const signature =
@@ -298,6 +320,7 @@ export function useWaiting(who: string, activeRoom = "") {
           discussion,
           avatar,
           invited,
+          language,
           signature,
         }),
       );
@@ -341,6 +364,7 @@ export function Waiting({
   onAction: (a: "join" | "leave" | "ready" | "unready") => void;
   onStart: (auto: boolean, password?: string) => void;
 }) {
+  const zh = useChinese();
   const name = usePlayerName();
   const [now, set] = useState(() => Math.floor(Date.now() / 1000));
   useEffect(() => {
@@ -378,21 +402,31 @@ export function Waiting({
   return (
     <>
       <div className="phase">
-        <small>Waiting room · {room.id}</small>
+        <small>
+          {zh ? "等候室 ·" : "Waiting room ·"} {room.id}{" "}
+          {room.language &&
+            " · " + (room.language === "en" ? "English" : "繁體中文")}
+        </small>
         <h1>
           {full
             ? room.capacity === 6
-              ? "Six seats ready"
-              : "Nine seats ready"
-            : "Gather the village"}
+              ? zh
+                ? "六人已到齊"
+                : "Six seats ready"
+              : zh
+                ? "九人已到齊"
+                : "Nine seats ready"
+            : zh
+              ? "等待其他玩家"
+              : "Gather the village"}
         </h1>
       </div>
       <div className="layout play">
         <section className="village">
           <div className="bar">
-            <h2>Reservations</h2>
+            <h2>{zh ? "訂位名單" : "Reservations"}</h2>
             <small>
-              {room.players.length}/{room.capacity} ready
+              {room.players.length}/{room.capacity} {zh ? "已入座" : "ready"}
             </small>
           </div>
           <div className="seats">
@@ -402,28 +436,46 @@ export function Waiting({
                 <article className="seat" key={actor}>
                   <h3>
                     {room.avatars[actor]} {name(actor)}
-                    {actor === who ? " · You" : ""}
+                    {actor === who ? (zh ? " · 你" : " · You") : ""}
                   </h3>
                   {room.names[actor] && (
                     <small title={actor}>
                       {actor.slice(0, 6)}…{actor.slice(-4)}
                     </small>
                   )}
-                  <p>{i ? "Reserved" : "Starts registration"}</p>
+                  <p>
+                    {i
+                      ? zh
+                        ? "已訂位"
+                        : "Reserved"
+                      : zh
+                        ? "負責啟動報名"
+                        : "Starts registration"}
+                  </p>
                   {app && member && (
                     <small>
-                      {room.ready.includes(actor) ? "Confirmed · " : ""}
+                      {room.ready.includes(actor)
+                        ? zh
+                          ? "已確認 · "
+                          : "Confirmed · "
+                        : ""}
                       {!checked
-                        ? "Checking L2…"
+                        ? zh
+                          ? "檢查 L2 餘額中…"
+                          : "Checking L2…"
                         : checked.includes(actor)
-                          ? "L2 ready"
-                          : "Needs deposit"}
+                          ? zh
+                            ? "L2 餘額充足"
+                            : "L2 ready"
+                          : zh
+                            ? "需要入金"
+                            : "Needs deposit"}
                     </small>
                   )}
                 </article>
               ) : (
                 <div key={i} className="vacant">
-                  Open seat {i + 1}
+                  {zh ? "空位" : "Open seat"} {i + 1}
                 </div>
               );
             })}
@@ -432,7 +484,11 @@ export function Waiting({
         <article>
           <small>Off-chain · {duration(Math.max(0, room.expires - now))}</small>
           <h2>
-            {room.stake ? room.stake + " " + unit + " per seat" : "Free game"}
+            {room.stake
+              ? room.stake + " " + unit + (zh ? " 每席" : " per seat")
+              : zh
+                ? "免押金"
+                : "Free game"}
           </h2>
           <p>
             No deposit locked.{" "}
@@ -451,8 +507,10 @@ export function Waiting({
           )}
           {app && member && (
             <p>
-              {checked?.length ?? 0}/{room.capacity} funded · All wallets need
-              L2 credit before registration.
+              {checked?.length ?? 0}/{room.capacity}{" "}
+              {zh
+                ? "餘額充足 · 所有人須先在 L2 入金才能報名。"
+                : "funded · All wallets need L2 credit before registration."}
             </p>
           )}
           {room.starting ? (
@@ -466,8 +524,10 @@ export function Waiting({
               {app && member && full && (
                 <>
                   <p>
-                    {room.ready.length}/{room.capacity} confirmed · Check all
-                    seats and terms. Any roster change resets confirmations.
+                    {room.ready.length}/{room.capacity}{" "}
+                    {zh
+                      ? "已確認 · 請核對名單和押金。若有玩家異動，須重新確認。"
+                      : "confirmed · Check all seats and terms. Any roster change resets confirmations."}
                   </p>
                   <button
                     disabled={
@@ -478,7 +538,13 @@ export function Waiting({
                       onAction(room.ready.includes(who) ? "unready" : "ready")
                     }
                   >
-                    {room.ready.includes(who) ? "Undo readiness" : "I’m ready"}
+                    {room.ready.includes(who)
+                      ? zh
+                        ? "取消準備"
+                        : "Undo readiness"
+                      : zh
+                        ? "我準備好了"
+                        : "I’m ready"}
                   </button>
                 </>
               )}
@@ -498,7 +564,7 @@ export function Waiting({
                   }
                   submit={onStart}
                 >
-                  Start registration
+                  {zh ? "開始報名" : "Start registration"}
                 </Enrollment>
               )}
               {member ? (
@@ -507,12 +573,12 @@ export function Waiting({
                   className="quiet"
                   onClick={() => onAction("leave")}
                 >
-                  Leave room
+                  {zh ? "離開房間" : "Leave room"}
                 </button>
               ) : (
                 !full &&
                 (room.invited?.length && !room.invited.includes(who) ? (
-                  <p>Rematch · Only invited wallets can reserve here.</p>
+                  <p>Only invited wallets can reserve here.</p>
                 ) : (
                   <>
                     {nameField}
@@ -520,7 +586,7 @@ export function Waiting({
                       disabled={busy || !who}
                       onClick={() => onAction("join")}
                     >
-                      Join room
+                      {zh ? "加入房間" : "Join room"}
                     </button>
                   </>
                 ))

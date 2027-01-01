@@ -1,3 +1,4 @@
+import { useChinese, rolesZh } from "./Language";
 import { useEffect, useState } from "react";
 import { usePlayerName } from "../../infrastructure/networking/players";
 import { vision } from "./pack";
@@ -16,6 +17,7 @@ export const actions: Record<string, string> = {
 };
 export function Vision({ g, who }: { g: Game; who: string }) {
   const name = usePlayerName();
+  const zh = useChinese();
   const [report, set] = useState("");
   useEffect(() => {
     let active = true;
@@ -26,18 +28,30 @@ export function Vision({ g, who }: { g: Game; who: string }) {
             set(
               answer === "W" || answer === "V"
                 ? name(target) +
-                    (answer === "W" ? " is a wolf" : " is on the village side")
-                : "Unreadable report",
+                    (zh
+                      ? answer === "W"
+                        ? " 是狼人"
+                        : " 是好人"
+                      : answer === "W"
+                        ? " is a wolf"
+                        : " is on the village side")
+                : zh
+                  ? "無法讀取結果"
+                  : "Unreadable report",
             );
         })
         .catch(() => {
-          if (active) set("Report unavailable");
+          if (active) set(zh ? "查驗結果暫時無法取得" : "Report unavailable");
         });
     return () => {
       active = false;
     };
-  }, [g.turn, who]);
-  return g.phase === "vote" && report ? <p>Private vision · {report}</p> : null;
+  }, [g.turn, who, zh]);
+  return g.phase === "vote" && report ? (
+    <p>
+      {zh ? "私人查驗結果" : "Private vision"} · {report}
+    </p>
+  ) : null;
 }
 
 export function Ambience() {
@@ -79,24 +93,34 @@ export function Ambience() {
 
 export function Scene({ g }: { g: Game }) {
   const name = usePlayerName();
+  const zh = useChinese();
   if (g.phase === "closed" && g.result.roles)
     return (
       <section className="reveal">
-        <small>Final reveal</small>
+        <small>{zh ? "最終身分揭曉" : "Final reveal"}</small>
         <h2>
           {g.result.winner === "wolf"
-            ? "The pack takes the village"
+            ? zh
+              ? "狼人獲勝"
+              : "The pack takes the village"
             : g.result.winner === "village"
-              ? "The village survives"
-              : "Audit report"}
+              ? zh
+                ? "好人獲勝"
+                : "The village survives"
+              : zh
+                ? "驗證報告"
+                : "Audit report"}
         </h2>
         <div className="bar">
           {Object.keys(g.keys).map((p, i) => (
             <span key={p} style={{ animationDelay: i * 120 + "ms" }}>
               {name(p)} ·{" "}
               {p === g.moderator
-                ? "Moderator"
-                : (labels[g.result.roles![p]] ?? "Unknown")}
+                ? zh
+                  ? "主持人"
+                  : "Moderator"
+                : ((zh ? rolesZh : labels)[g.result.roles![p]] ??
+                  (zh ? "未知" : "Unknown"))}
             </span>
           ))}
         </div>
@@ -106,12 +130,19 @@ export function Scene({ g }: { g: Game }) {
     <>
       {g.capacity === 9 && (
         <details>
-          <summary>Pack · Night powers</summary>Two wolves share one attack. The
-          first valid order in InputBox wins. The Seer learns a side. The Witch
-          has one antidote and one poison, can use one per night and cannot save
-          herself. A poisoned Hunter cannot shoot. Wolves win by eliminating all
-          ordinary villagers or all special roles. The village wins by
-          eliminating both wolves.
+          <summary>{zh ? "九人局 · 夜間能力" : "Pack · Night powers"}</summary>
+          {zh ? (
+            "兩名狼人共用一次襲擊，以 InputBox 收到的第一個有效指令為準。預言家能查驗陣營。女巫各有一瓶解藥與毒藥，每晚限用一瓶，不可自救。獵人中毒不能開槍。狼人淘汰所有平民或所有神職即獲勝。好人須淘汰兩名狼人。"
+          ) : (
+            <>
+              Two wolves share one attack. The first valid order in InputBox
+              wins. The Seer learns a side. The Witch has one antidote and one
+              poison, can use one per night and cannot save herself. A poisoned
+              Hunter cannot shoot. Wolves win by eliminating all ordinary
+              villagers or all special roles. The village wins by eliminating
+              both wolves.
+            </>
+          )}
         </details>
       )}
       {(g.phase === "night" || g.phase === "vote") && (

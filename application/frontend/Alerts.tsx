@@ -1,3 +1,4 @@
+import { useChinese } from "./Language";
 import { Icon } from "./Village";
 import { useEffect, useRef, useState } from "react";
 import type { Room } from "./model";
@@ -6,15 +7,25 @@ import { duration } from "./Deadline";
 export function Alerts({
   room,
   now,
+  open,
 }: {
+  open?: (room: string) => void;
   room?: Pick<Room, "deadline" | "id" | "turn" | "vote_opens">;
   now: number;
 }) {
+  const zh = useChinese();
   const [enabled, setEnabled] = useState(
     () => sessionStorage.getItem("moonfall-alerts") === "on",
   );
   const context = useRef<AudioContext | undefined>(undefined);
   const last = useRef("");
+  const desktop = useRef<Notification | undefined>(undefined);
+  useEffect(
+    () => () => {
+      desktop.current?.close();
+    },
+    [room?.id, room?.turn, enabled],
+  );
   useEffect(
     () => () => {
       void context.current?.close();
@@ -37,7 +48,11 @@ export function Alerts({
         void context.current.resume();
       }
       if ("Notification" in window && Notification.permission === "default")
-        void Notification.requestPermission();
+        void Notification.requestPermission()
+          .then(() => {
+            last.current = "";
+          })
+          .catch(() => {});
     }
     last.current = "";
     sessionStorage.setItem("moonfall-alerts", enabled ? "off" : "on");
@@ -70,18 +85,31 @@ export function Alerts({
       Notification.permission === "granted"
     ) {
       try {
-        new Notification("Your turn in " + room.id, {
-          body: duration(left) + " remaining",
-          tag: "moonfall-" + room.id,
-        });
+        const notice = new Notification(
+          (zh ? "輪到你了 · " : "Your turn in ") + room.id,
+          {
+            body: duration(left) + (zh ? " 剩餘時間" : " remaining"),
+            tag: "moonfall-" + room.id,
+          },
+        );
+        desktop.current = notice;
+        notice.onclick = () => {
+          window.focus();
+          open?.(room.id);
+          notice.close();
+        };
       } catch {
         /* Some browsers require a service worker. */
       }
     }
-  }, [enabled, room, now]);
+  }, [enabled, room, now, zh, open]);
   return (
     <button className="alerts quiet" aria-pressed={enabled} onClick={toggle}>
-      <Icon id="bell" /> <span>Turn alerts · {enabled ? "on" : "off"}</span>
+      <Icon id="bell" />{" "}
+      <span>
+        {zh ? "回合提醒" : "Turn alerts"} ·{" "}
+        {zh ? (enabled ? "開啟" : "關閉") : enabled ? "on" : "off"}
+      </span>
     </button>
   );
 }

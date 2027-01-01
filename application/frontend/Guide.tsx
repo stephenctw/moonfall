@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { Language, useChinese } from "./Language";
+import { ChineseRules, PracticeRoles } from "./PracticeRoles";
 import { Icon } from "./Village";
 function PackRules() {
   return (
@@ -102,16 +104,15 @@ function PackRules() {
       <h3>Optional stakes · Human rooms</h3>
       <p>
         Bot Pack requires a Portal deposit of mock CTSI. In paid rooms, nine
-        equal stakes fund a 4% host fee, the moderator’s stake plus 12%, and a
-        pot shared by every winning teammate, including those who fell. Losing
-        players receive zero.
+        equal stakes fund a 4% host fee. The moderator and each winning player,
+        including fallen teammates, earn 6% before gas.
       </p>
       <p>
-        At 2,500 CTSI per seat, the host gets 900 and the moderator gets 2,800.
-        Each winning wolf gets 9,400 or each winning village player gets
-        3,133–3,134. These are returns before gas. A missed turn or proven
-        violation can forfeit the entire stake. The other seats split the
-        available pool after the host fee.
+        At 2,500 CTSI per seat, the host gets 900. The moderator and winners
+        each receive 2,650. Losing wolves receive 1,525 each and losing village
+        players receive 2,275 each. A missed turn or proven violation can
+        forfeit the entire stake. The other seats split the available pool after
+        the host fee.
       </p>
     </section>
   );
@@ -123,6 +124,8 @@ export function Guide({
   demo?: boolean;
   pack?: boolean;
 }) {
+  const zh = useChinese();
+  const [practice, train] = useState(false);
   const [expanded, show] = useState(pack);
   const dialog = useRef<HTMLDialogElement>(null);
   return (
@@ -132,15 +135,24 @@ export function Guide({
         className="guide"
         onClick={() => {
           show(pack);
+          train(false);
           dialog.current?.showModal();
           dialog.current?.scrollTo(0, 0);
         }}
       >
-        <Icon id="book" /> {pack ? "Pack rules" : "How to play"}
+        <Icon id="book" />{" "}
+        {zh
+          ? pack
+            ? "九人局規則"
+            : "遊戲說明"
+          : pack
+            ? "Pack rules"
+            : "How to play"}
       </button>
       <dialog className="rulebook" ref={dialog} aria-labelledby="guide-title">
         <div className="bar">
-          <h2 id="guide-title">How to play</h2>
+          <h2 id="guide-title">{zh ? "遊戲說明" : "How to play"}</h2>
+          <Language />
           <button
             className="quiet"
             aria-label="Close guide"
@@ -149,34 +161,63 @@ export function Guide({
             ×
           </button>
         </div>
-        <details>
-          <summary>Funding, signing and returning to a game</summary>
-          <p>
-            Reserve for free. Deposit through the Portal and wait for your L2
-            credit. Everyone needs enough available CTSI before registration.
-            Each wallet registers separately.
-          </p>
-          <p>
-            Manual signing is the default. Optional auto-sign lasts one game.
-            Anvil supplies test gas locally. On public networks, save the new
-            gas wallet backup privately and fund that address yourself. Never
-            enter your main wallet’s recovery phrase.
-          </p>
-          <p>
-            Reloading switches to manual signing. Return in the same tab with
-            the same account. Keep an encrypted seat backup for another device.
-            Deadlines continue while offline.
-          </p>
-        </details>
+        {zh ? (
+          <details>
+            <summary>入金、簽名與重新連線</summary>
+            <p>
+              預設由 MetaMask
+              逐筆簽名。自動簽名只適用本局，重新整理後恢復手動簽名。公開網路須另外備份臨時錢包的助記詞並轉入手續費。請勿輸入主錢包的助記詞。加密備份座位金鑰，以便換裝置時還原。
+            </p>
+          </details>
+        ) : (
+          <details>
+            <summary>Funding, signing and returning to a game</summary>
+            <p>
+              Reserve for free. Deposit through the Portal and wait for your L2
+              credit. Everyone needs enough available CTSI before registration.
+              Each wallet registers separately.
+            </p>
+            <p>
+              Manual signing is the default. Optional auto-sign lasts one game.
+              Anvil supplies test gas locally. On public networks, save the new
+              gas wallet backup privately and fund that address yourself. Never
+              enter your main wallet’s recovery phrase.
+            </p>
+            <p>
+              Reloading switches to manual signing. Return in the same tab with
+              the same account. Keep an encrypted seat backup for another
+              device. Deadlines continue while offline.
+            </p>
+          </details>
+        )}
         <div className="guide-switch">
-          <button aria-pressed={!expanded} onClick={() => show(false)}>
-            Overview
+          <button
+            aria-pressed={!practice && !expanded}
+            onClick={() => {
+              train(false);
+              show(false);
+            }}
+          >
+            {zh ? "玩法" : "Overview"}
           </button>
-          <button aria-pressed={expanded} onClick={() => show(true)}>
-            Pack rules
+          <button
+            aria-pressed={!practice && expanded}
+            onClick={() => {
+              train(false);
+              show(true);
+            }}
+          >
+            {zh ? "九人局" : "Pack rules"}
+          </button>
+          <button aria-pressed={practice} onClick={() => train(true)}>
+            {zh ? "角色練習" : "Role practice"}
           </button>
         </div>
-        {expanded ? (
+        {practice ? (
+          <PracticeRoles />
+        ) : zh ? (
+          <ChineseRules pack={expanded} />
+        ) : expanded ? (
           <PackRules />
         ) : (
           <>

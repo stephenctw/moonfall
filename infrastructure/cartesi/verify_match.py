@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -126,7 +127,10 @@ def main():
     )
     args = parser.parse_args()
     try:
-        if args.match.endswith(".json"):
+        if args.match == "-":
+            room = None
+            raw = sys.stdin.buffer.read(LIMIT + 1)
+        elif args.match.endswith(".json"):
             room = None
             with open(args.match, "rb") as f:
                 raw = f.read(LIMIT + 1)
@@ -156,6 +160,8 @@ def main():
             with args.save.open("xb") as f:
                 f.write(raw)
         print(json.dumps(summary, indent=2))
+        if args.match == "-":
+            return
         print("Replay and payouts agree. This check does not establish L1 finality.")
     except (
         ValueError,

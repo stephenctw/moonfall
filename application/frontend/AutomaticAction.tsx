@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { automaticPayload, labels, type Automatic } from "./automatic";
 import { type Game } from "./model";
 import { app } from "../../infrastructure/deployment/deployment";
+import { inFlight } from "../../infrastructure/wallet/transactions";
 import { sessionFor } from "../../infrastructure/sessions/signers";
 
 // A room can be reopened while its InputBox transaction is still being
@@ -61,6 +62,12 @@ export function AutomaticAction({
     return () => clearTimeout(timer);
   }, [state]);
   const label = labels[action];
+  if (state === "retry" && app && inFlight(who, action + " · " + g.id, g.turn))
+    return (
+      <p role="status">
+        Waiting for the existing {label} transaction. Check Wallet activity.
+      </p>
+    );
   if (state === "retry")
     return (
       <>

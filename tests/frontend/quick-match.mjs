@@ -52,14 +52,46 @@ try {
     });
     await page.addInitScript(() => {
       window.ethereum = {
-        on() {},
-        removeListener() {},
+        on(event, handler) {
+          window.addEventListener("wallet:" + event, handler);
+        },
+        removeListener(event, handler) {
+          window.removeEventListener("wallet:" + event, handler);
+        },
         request: window.requestWallet,
       };
     });
+    let unavailable = false;
     await page.route("**/fixture/**", (route) => {
       const raw = route.request().postData() || "";
+      if (raw === "@statistics")
+        return route.fulfill({
+          json: {
+            reports: [
+              {
+                payload: stringToHex(
+                  JSON.stringify({
+                    chain: assets.chain,
+                    token: assets.token,
+                    settled: 12,
+                    active: 1,
+                    verified: 10,
+                    pack: 3,
+                    challenged: 2,
+                    challenges: 4,
+                    fees: "600",
+                    returns: "14400",
+                    vouchers: 3,
+                    issued: "0",
+                  }),
+                ),
+              },
+            ],
+          },
+        });
       if (raw.startsWith("?")) {
+        if (unavailable)
+          return route.fulfill({ status: 503, json: { error: "offline" } });
         const q = JSON.parse(raw.slice(1));
         const balances = Object.fromEntries(
           [q.who, ...(q.wallets || [])].filter(Boolean).map((p) => [p, 2500]),
@@ -74,6 +106,17 @@ try {
           withdrawals: {},
           profit: "0",
           turns: [],
+          resume:
+            q.resume && q.who
+              ? [
+                  {
+                    id: "remember-me",
+                    phase: "night",
+                    deadline: 1000,
+                    moderating: true,
+                  },
+                ]
+              : [],
           games: [],
           cleared: [],
           page: 0,
@@ -107,6 +150,70 @@ try {
       .locator(".l2-strip")
       .getByText(/L2 available · 2500/)
       .waitFor();
+    if (!i) {
+      await page
+        .getByRole("button", { name: /Rejoin · remember-me/ })
+        .waitFor();
+      await page.getByPlaceholder("pine-hollow").fill("invite");
+      await page.getByLabel("Display name").fill("Guest");
+      await page.getByRole("checkbox", { name: "Invite only" }).check();
+      const guests = page.getByLabel(/Guest wallet addresses/);
+      const create = page.getByRole("button", {
+        name: "Create room",
+        exact: true,
+      });
+      await guests.fill(Array(5).fill(wallet.address).join(" "));
+      assert.ok(await create.isDisabled());
+      await guests.fill(
+        Array.from(
+          { length: 5 },
+          () => privateKeyToAccount(generatePrivateKey()).address,
+        ).join(" "),
+      );
+      assert.ok(await create.isEnabled());
+      assert.ok(
+        await page.getByRole("button", { name: "Quick match" }).isDisabled(),
+      );
+      await page.getByRole("checkbox", { name: "Invite only" }).uncheck();
+      unavailable = true;
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("wallet:chainChanged")),
+      );
+      await page.getByText("Last known balance").waitFor();
+      unavailable = false;
+      await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+      await page.locator(".lost-link").waitFor({ state: "detached" });
+      assert.equal(signatures, 0);
+      await page.getByText("Game statistics and hosting costs").click();
+      await page.getByLabel(/Total hosting/).fill("125");
+      await page.getByText(/Estimated operating result · 475/).waitFor();
+      await page.getByText("Analyze gas sample").click();
+      const upload = (application) =>
+        page.getByLabel("Gas report").setInputFiles({
+          name: "gas.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(
+            JSON.stringify({
+              chain: assets.chain,
+              application,
+              matches: [
+                { id: "east", transactions: 2, wei: "10000000000000000" },
+                { id: "west", transactions: 3, wei: "20000000000000000" },
+              ],
+            }),
+          ),
+        });
+      await upload("wrong");
+      await page
+        .getByText("Choose a valid report for this deployment.")
+        .waitFor();
+      await upload(app);
+      await page.getByText("2 rooms · 5 transactions · 0.03 ETH").waitFor();
+      await page.getByText("Game statistics and hosting costs").click();
+    }
+    await page
+      .getByLabel("Room and matchmaking language")
+      .selectOption("zh-Hant");
     await page.getByLabel("Display name").fill("Guest " + i);
     if (i)
       await page

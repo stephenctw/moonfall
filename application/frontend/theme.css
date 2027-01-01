@@ -1493,3 +1493,234 @@ dialog code {
     overflow-wrap: anywhere;
   }
 }
+
+.language-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.language-bar button,
+.rulebook .language {
+  width: auto;
+  margin: 0;
+}
+.language {
+  white-space: nowrap;
+}
+.lessons .role-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 14px 0 22px;
+}
+.lessons button {
+  min-height: 44px;
+  padding: 9px 6px;
+  overflow-wrap: anywhere;
+}
+.lessons .answer {
+  margin: 4px 0;
+  text-align: left;
+  padding: 12px 14px;
+  background: #17293a;
+  color: #dbe5f3;
+  border: 1px solid #415466;
+}
+.lessons .answer[aria-pressed="true"] {
+  background: #342c20;
+  border-color: #f1be73;
+  color: #ffda9b;
+}
+.lessons [role="status"] strong {
+  color: #f7cb8a;
+}
+.share-replay input {
+  width: 100%;
+}
+.share-replay svg {
+  display: block;
+  margin: 10px auto;
+}
+html:lang(zh-Hant) :is(p, label, button) {
+  line-height: 1.6;
+}
+@media (max-width: 470px) {
+  .rulebook .guide-switch button {
+    padding: 8px 3px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  dialog.rulebook {
+    padding-inline: 12px;
+  }
+  .lessons .role-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .language-bar .language {
+    font-size: 13px;
+    padding: 8px;
+  }
+}
+
+.room-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+.room-filters label {
+  display: grid;
+  align-content: end;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.room-filters :is(input, select) {
+  width: 100%;
+  min-width: 0;
+}
+progress {
+  display: block;
+  width: 100%;
+  accent-color: #f1c581;
+}
+@media (max-width: 640px) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1rem);
+  }
+  button {
+    min-height: 44px;
+  }
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+.score-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.7rem;
+}
+.score-grid > div {
+  background: #111a28;
+  padding: 1rem;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.score-grid dd {
+  margin: 0.5rem 0 0;
+  color: #f1c581;
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pipeline ol {
+  padding-left: 1.6rem;
+}
+.pipeline li::marker {
+  color: #f1c581;
+  font-weight: bold;
+}
+.pipeline .commitment {
+  padding: 0.85rem;
+  margin: 0.6rem 0;
+  background: #111a28;
+  border-left: 3px solid #88cfad;
+  overflow-wrap: anywhere;
+}
+.pipeline .commitment:nth-child(odd) {
+  border-color: #f1c581;
+}
+
+.discover-links,
+.lesson-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1.25rem 0;
+}
+.discover-links a,
+.resume-list,
+.learn article {
+  background: #182332;
+  border: 1px solid #35455b;
+  border-radius: 1rem;
+  padding: 1rem;
+}
+.discover-links a {
+  flex: 1 1 15rem;
+  text-align: center;
+}
+.learn {
+  max-width: 48rem;
+  margin: 3rem auto;
+}
+.learn p,
+.learn code {
+  font-size: 1.15rem;
+}
+.learn button {
+  min-width: 7rem;
+}
+a.room {
+  margin: 0.7rem 0;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: #192332;
+}
+textarea {
+  font: inherit;
+  width: 100%;
+  padding: 0.75rem;
+  resize: vertical;
+  color: inherit;
+  background: #101722;
+  border: 1px solid #75859a;
+  border-radius: 0.7rem;
+}
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #acdfff;
+  outline-offset: 4px;
+}
+[aria-pressed="true"] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.timeline .expected:after,
+.timeline .announced:after {
+  display: block;
+  font-weight: bold;
+}
+.timeline .expected:after {
+  content: "◎";
+}
+.timeline .announced:after {
+  content: "!";
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (forced-colors: active) {
+  button,
+  summary,
+  .seat,
+  .room {
+    border: 1px solid ButtonText;
+  }
+  .seat.selected {
+    outline: 3px solid Highlight;
+  }
+}

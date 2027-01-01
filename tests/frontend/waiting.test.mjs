@@ -71,6 +71,9 @@ function setup(t, registered = async (id) => id === "used") {
               req.discussion ?? 0,
               req.avatar ?? "",
               (req.invited ?? []).join(","),
+              ...((req.signedLanguage ?? req.language)
+                ? [req.signedLanguage ?? req.language]
+                : []),
               nonce,
             ].join(" / "),
           });
@@ -284,13 +287,13 @@ test("nine paid reservations bind the stake, fee and capacity before registratio
     capacity: 9,
     discussion: 30,
     stake: 2500,
-    fee: 100,
+    fee: 50,
     avatar: "🌲",
   };
   assert.ok(await host.send("create", terms));
   for (const altered of [
     { stake: 2600 },
-    { fee: 99 },
+    { fee: 49 },
     { capacity: 6 },
     { stake: 0, fee: 0 },
   ])
@@ -338,4 +341,18 @@ test("a socket cannot impersonate readiness and roster changes clear all votes",
   assert.deepEqual(lead.room().ready, []);
   await connect().send("join");
   assert.equal(await lead.send("begin"), false);
+});
+
+test("room language is signed and must match on join", async (t) => {
+  const connect = setup(t),
+    a = connect(),
+    b = connect();
+  assert.equal(
+    await a.send("create", { language: "en", signedLanguage: "zh-Hant" }),
+    false,
+  );
+  assert.ok(await a.send("create", { language: "zh-Hant" }));
+  assert.equal(a.room().language, "zh-Hant");
+  assert.equal(await b.send("join", { language: "en" }), false);
+  assert.ok(await b.send("join", { language: "zh-Hant" }));
 });

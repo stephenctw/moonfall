@@ -266,3 +266,24 @@ export function inFlight(who: string, label: string, turn?: number) {
 export function pendingTx(tx: Tx) {
   return !final.includes(tx.stage);
 }
+
+// Warn about the current turn only. A prior transaction may still be awaiting
+// finality long after the next turn has started.
+export function delayedTurn(
+  tx: Tx,
+  room: { id: string; turn: number; deadline: number },
+  now: number,
+  wall = Date.now(),
+) {
+  if (
+    !room.deadline ||
+    tx.turn !== room.turn ||
+    !tx.label.endsWith(" · " + room.id)
+  )
+    return false;
+  if (tx.stage !== "Submitted" && !tx.stage.startsWith("Mined")) return false;
+  return (
+    room.deadline - now <= 30 ||
+    (tx.sent !== undefined && wall - tx.sent >= 45000)
+  );
+}

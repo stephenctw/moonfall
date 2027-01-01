@@ -1,3 +1,4 @@
+import { useChinese, localMessage } from "../../application/frontend/Language";
 import { track, inFlight } from "../wallet/transactions";
 import { useEffect, useState } from "react";
 import {
@@ -177,6 +178,7 @@ function VoucherProgress({
   owner: Address;
   item: Withdrawal;
 }) {
+  const zh = useChinese();
   const [text, display] = useState("Checking finality…");
   useEffect(() => {
     let active = true,
@@ -201,7 +203,12 @@ function VoucherProgress({
   }, [owner, item.output]);
   return (
     <p>
-      Voucher #{item.output} · {text === "Already claimed" ? "Executed" : text}
+      {zh ? "憑證" : "Voucher"} #{item.output} ·{" "}
+      {zh
+        ? localMessage(text, zh)
+        : text === "Already claimed"
+          ? "Executed"
+          : text}
     </p>
   );
 }
@@ -247,6 +254,7 @@ export function Funds({
 }) {
   const [amount, edit] = useState(""),
     [message, show] = useState("");
+  const zh = useChinese();
   const owner = who as Address;
   const withdrawals = lobby.withdrawals[who] || [];
   const available = credit(lobby, who);
@@ -367,16 +375,19 @@ export function Funds({
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
       <summary>
-        Deposit or withdraw {realFunds ? "CTSI" : "Test CTSI"} ·{" "}
-        {formatEther(available)} available · {locked} locked
+        {zh ? "存入或提領" : "Deposit or withdraw"}{" "}
+        {realFunds ? "CTSI" : "Test CTSI"} · {formatEther(available)}{" "}
+        {zh ? "可用" : "available"} · {locked} {zh ? "已鎖定" : "locked"}
       </summary>
       <p>
-        Provisional rollup balance. Claim withdrawals after finality. Deposits
-        require approval and a separate Portal transaction.
+        {zh
+          ? "此為暫定餘額。最終確認後才能領取。存入須先授權，再透過 Portal 送出另一筆交易。"
+          : "Provisional rollup balance. Claim withdrawals after finality. Deposits require approval and a separate Portal transaction."}
       </p>
       <p>
-        L1 wallet · {l1 ? formatEther(l1.balance) : "…"} {unit} · Portal
-        allowance · {l1 ? formatEther(l1.allowance) : "…"}
+        {zh ? "L1 錢包" : "L1 wallet"} · {l1 ? formatEther(l1.balance) : "…"}{" "}
+        {unit} · {zh ? "Portal 授權額度" : "Portal allowance"} ·{" "}
+        {l1 ? formatEther(l1.allowance) : "…"}
       </p>
       <fieldset disabled={busy}>
         {!remote && l1?.balance === 0n && (
@@ -393,11 +404,13 @@ export function Funds({
               })
             }
           >
-            Claim local test CTSI on L1 · once
+            {zh
+              ? "領取本機 L1 測試 CTSI · 限一次"
+              : "Claim local test CTSI on L1 · once"}
           </button>
         )}
         <label>
-          Amount in {unit}
+          {zh ? "金額單位" : "Amount in"} {unit}
           <input
             inputMode="decimal"
             value={amount}
@@ -411,20 +424,33 @@ export function Funds({
           disabled={!l1 || requested <= 0n || requested > l1.balance}
           onClick={() => transfer(true)}
         >
-          {approved ? "2 · Deposit via Portal" : "1 · Approve Portal"}
+          {approved
+            ? zh
+              ? "2 · 透過 Portal 存入"
+              : "2 · Deposit via Portal"
+            : zh
+              ? "1 · 授權 Portal"
+              : "1 · Approve Portal"}
         </button>
         {l1 && requested > l1.balance && (
-          <p>Insufficient L1 balance for this deposit.</p>
+          <p>
+            {zh
+              ? "L1 餘額不足，無法存入此金額。"
+              : "Insufficient L1 balance for this deposit."}
+          </p>
         )}
-        <button onClick={() => transfer(false)}>Request withdrawal</button>
+        <button onClick={() => transfer(false)}>
+          {zh ? "申請提領" : "Request withdrawal"}
+        </button>
         {deployer && (
           <>
             <p>
-              Deployer revenue · {formatEther(profit)} {unit}. Profit
-              withdrawals always pay {who}.
+              {zh ? "部署者收益" : "Deployer revenue"} · {formatEther(profit)}{" "}
+              {unit}. {zh ? "收益僅能提領至" : "Profit withdrawals always pay"}{" "}
+              {who}.
             </p>
             <button disabled={!profit} onClick={() => transfer(false, true)}>
-              Request profit withdrawal
+              {zh ? "申請提領平台收益" : "Request profit withdrawal"}
             </button>
           </>
         )}
@@ -434,13 +460,13 @@ export function Funds({
               disabled={!history}
               onClick={() => historyPage(history - 1)}
             >
-              Newer
+              {zh ? "較新" : "Newer"}
             </button>
             <button
               disabled={(history + 1) * lobby.pageSize >= lobby.nonce}
               onClick={() => historyPage(history + 1)}
             >
-              Older
+              {zh ? "較舊" : "Older"}
             </button>
           </div>
         )}
@@ -457,12 +483,13 @@ export function Funds({
               })
             }
           >
-            Check and claim {record.profit ? "profit · " : ""}
+            {zh ? "檢查並領取" : "Check and claim"}{" "}
+            {record.profit ? (zh ? "收益 · " : "profit · ") : ""}
             {formatEther(BigInt(record.amount))} CTSI · #{record.output}
           </button>
         ))}
       </fieldset>
-      <p role="status">{message}</p>
+      <p role="status">{localMessage(message, zh)}</p>
     </details>
   );
 }

@@ -1,4 +1,8 @@
-import { speaker } from "../../infrastructure/networking/speech.mjs";
+import { useChinese, rolesZh, phasesZh } from "./Language";
+import {
+  discussionEnds,
+  speaker,
+} from "../../infrastructure/networking/speech.mjs";
 import { StakePreview } from "./StakePreview";
 import { Earnings } from "./Earnings";
 import { Replay } from "./Review";
@@ -59,6 +63,7 @@ export function Table({
   ) => Promise<boolean>;
   busy: boolean;
 }) {
+  const zh = useChinese();
   const name = usePlayerName();
   const [secret, set] = useState(""),
     [choice, choose] = useState({ turn: g.turn, player: "" }),
@@ -99,6 +104,15 @@ export function Table({
     const timer = setInterval(poll, 5000);
     return () => clearInterval(timer);
   }, [closed]);
+  useEffect(() => {
+    if (!mod || closed || !app) return;
+    const guard = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, [mod, closed]);
   const missing = member && !closed && !hasSeat(g, who);
   const options =
     missing || remaining <= 0 || now < g.vote_opens
@@ -120,18 +134,21 @@ export function Table({
       <Scene g={g} />
       {!closed && (
         <nav className="table-nav" aria-label="Table shortcuts">
-          <a href="#village">Village</a>
-          <a href="#turn-controls">{member ? "My turn" : "Table"}</a>
-          {member && <a href="#chat">Chat</a>}
-          <a href="#match-history">Replay</a>
+          <a href="#village">{zh ? "村莊" : "Village"}</a>
+          <a href="#turn-controls">
+            {member ? (zh ? "我的回合" : "My turn") : zh ? "牌桌" : "Table"}
+          </a>
+          {member && <a href="#chat">{zh ? "聊天" : "Chat"}</a>}
+          <a href="#match-history">{zh ? "重播" : "Replay"}</a>
         </nav>
       )}
       {watch && !closed && (
         <section className="journey">
-          <h2>Live spectator view</h2>
+          <h2>{zh ? "即時觀戰" : "Live spectator view"}</h2>
           <p>
-            {g.alive.length} alive · {Object.keys(g.votes).length} public votes
-            · Round {g.round}
+            {g.alive.length} {zh ? "存活" : "alive"} ·{" "}
+            {Object.keys(g.votes).length} {zh ? "公開投票" : "public votes"} ·{" "}
+            {zh ? "回合" : "Round"} {g.round}
           </p>
           {g.phase === "vote" &&
             Object.entries(g.votes).map(([p, v]) => (
@@ -148,10 +165,14 @@ export function Table({
               .slice(-4)
               .map((e) =>
                 e.eliminated
-                  ? "Voted out · " + name(e.eliminated)
+                  ? (zh ? "出局 · " : "Eliminated · ") + name(e.eliminated)
                   : e.action === "vote"
-                    ? name(e.actor) + " voted for " + name(String(e.value))
-                    : "Moderator delivered a report",
+                    ? name(e.actor) +
+                      (zh ? " 投給 " : " voted for ") +
+                      name(String(e.value))
+                    : zh
+                      ? "主持人已發佈報告"
+                      : "Moderator delivered a report",
               )
               .join(" • ")}
           </p>
@@ -181,26 +202,38 @@ export function Table({
         <h1>
           {g.stage === "ballot" && ["night", "resolve"].includes(g.phase)
             ? "Ballot response · " + name(g.victim) + " voted out"
-            : titles[g.phase]}
+            : (zh ? phasesZh : titles)[g.phase]}
         </h1>
       </div>
       {g.phase === "audit" && g.interruption.missing && (
         <p>
-          Play stopped during {g.interruption.missing}. The moderator must
-          publish the evidence for review before settlement or forfeit the bond.
+          {zh ? (
+            "遊戲中斷，主持人須公開驗證證據，否則押金將被沒收。"
+          ) : (
+            <>
+              Play stopped during {g.interruption.missing}. The moderator must
+              publish the evidence for review before settlement or forfeit the
+              bond.
+            </>
+          )}
         </p>
       )}
       {!g.moderator && !closed && (
         <p>
-          Everyone stakes the same amount. All seats contribute to the moderator
-          draw. Open your contribution when the room fills.
+          {g.phase === "lobby"
+            ? zh
+              ? "報名截止時若人數不足，已報名的玩家將全額退回押金，不收平台費。已支付的鏈上手續費無法退還。"
+              : "If registration expires before the table fills, registered seats get their full stakes back without a host fee. Gas already spent is not refunded."
+            : zh
+              ? "所有座位共同抽選主持人。請公開你的抽籤資料。"
+              : "Everyone stakes the same amount. All seats contribute to the moderator draw. Open your contribution when the room fills."}
         </p>
       )}
       {g.phase === "vote" && (
         <p>
           {g.candidates.length < g.alive.length &&
             "Runoff · Only tied candidates are eligible. "}
-          Votes are public and final.
+          {zh ? "投票公開，送出後無法修改。" : "Votes are public and final."}
         </p>
       )}
       {g.phase === "check" && (
@@ -265,25 +298,43 @@ export function Table({
         <div className="side">
           <article id="turn-controls" tabIndex={-1}>
             <small>
-              {closed ? g.result.status : member ? "Your seat" : "Spectating"}
+              {closed
+                ? g.result.status
+                : member
+                  ? zh
+                    ? "你的座位"
+                    : "Your seat"
+                  : zh
+                    ? "觀戰中"
+                    : "Spectating"}
             </small>
             <h2>
               {mod
-                ? "Moderator"
-                : labels[g.result.roles?.[who] || secret] ||
+                ? zh
+                  ? "主持人"
+                  : "Moderator"
+                : (zh ? rolesZh : labels)[g.result.roles?.[who] || secret] ||
                   secret ||
                   (who ? name(who) : "Public table")}
             </h2>
             {!closed && member && (
               <p className="objective">
                 {mod
-                  ? "Keep this room open. Your browser handles the deal, night orders, victory checks and final audit."
+                  ? zh
+                    ? "請保持房間開啟。瀏覽器會自動處理發牌、夜間行動、勝負判定與最終驗證。"
+                    : "Keep this room open. Your browser handles the deal, night orders, victory checks and final audit."
                   : secret === "W"
                     ? g.capacity === 9
-                      ? "Eliminate all ordinary villagers or all special roles."
-                      : "Reach parity with the villagers to win."
+                      ? zh
+                        ? "淘汰全部平民或全部神職。"
+                        : "Eliminate all ordinary villagers or all special roles."
+                      : zh
+                        ? "狼人數量達到好人人數即可獲勝。"
+                        : "Reach parity with the villagers to win."
                     : secret === "V"
-                      ? "Find and vote out every wolf."
+                      ? zh
+                        ? "找出並放逐所有狼人。"
+                        : "Find and vote out every wolf."
                       : ""}
               </p>
             )}
@@ -295,8 +346,12 @@ export function Table({
                     : !app
                       ? "Automatic moderation"
                       : sessionFor(g, who)
-                        ? "Auto-sign on for this game"
-                        : "Approve each action in MetaMask"}
+                        ? zh
+                          ? "此局已開啟自動簽署"
+                          : "Auto-sign on for this game"
+                        : zh
+                          ? "在 MetaMask 中逐筆確認"
+                          : "Approve each action in MetaMask"}
                 </strong>
                 <p>
                   {g.alive.length} players alive ·{" "}
@@ -317,21 +372,41 @@ export function Table({
                   </p>
                 )}
                 <p>
-                  The final audit publishes the one-game evidence key and
-                  reveals all roles.
+                  {zh
+                    ? "最終驗證會公開本局的證據金鑰及所有身分。"
+                    : "The final audit publishes the one-game evidence key and reveals all roles."}
                 </p>
               </section>
             )}
             {secret === "S" && <Vision g={g} who={who} />}
             {missing ? (
               <aside role="alert">
-                {mod ? "Moderator disconnected. " : ""}Restore your encrypted
-                backup below to resume. The clock keeps running.
+                {zh
+                  ? "找不到座位金鑰。請用相同錢包還原備份。倒數仍在繼續。"
+                  : (mod ? "Moderator seat key missing. " : "") +
+                    "Restore your encrypted backup below with the same wallet. The clock keeps running."}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const panel =
+                      document.querySelector<HTMLDetailsElement>(
+                        "#seat-backup",
+                      );
+                    if (panel) {
+                      panel.open = true;
+                      panel.querySelector("input")?.focus();
+                    }
+                  }}
+                >
+                  {zh ? "還原座位" : "Restore this seat"}
+                </button>
               </aside>
             ) : (
               <fieldset disabled={busy}>
                 {watch ? (
-                  <p>Watching public actions only</p>
+                  <p>
+                    {zh ? "僅觀看公開行動" : "Watching public actions only"}
+                  </p>
                 ) : (
                   <Controls
                     {...{
@@ -352,7 +427,9 @@ export function Table({
               </fieldset>
             )}
           </article>
-          {member && !closed && <Chat key={g.id + who} game={g} who={who} />}
+          {member && (!closed || (now > 0 && now < discussionEnds(g))) && (
+            <Chat key={g.id + who} game={g} who={who} now={now} />
+          )}
           {g.phase !== "lobby" && fees && (
             <details>
               <summary>
@@ -368,7 +445,9 @@ export function Table({
               <div>
                 <p>
                   {sessionFor(g, who)
-                    ? "Auto-sign on for this game"
+                    ? zh
+                      ? "此局已開啟自動簽署"
+                      : "Auto-sign on for this game"
                     : "Manual signing · session still registered"}
                 </p>
                 <button disabled={busy} onClick={() => play("revoke")}>
@@ -399,17 +478,22 @@ export function Table({
           <h2>Settlement</h2>
           {member && <Earnings {...{ g, who, rate }} />}
           <p>
-            {g.result.timeout
-              ? (g.result.timeout === "round"
-                  ? "Round limit"
-                  : "Turn timeout") +
-                " during " +
-                g.result.missing +
-                " · " +
-                (g.result.pending?.map(name).join(", ") || "No required seats")
-              : g.result.status === "incomplete"
-                ? "No winner. Each seat receives its stake less the 4% host fee."
-                : "Returns include the original deposit where applicable."}
+            {g.result.missing === "lobby"
+              ? zh
+                ? "報名未滿。已報名的座位全額退回押金，平台費為零。"
+                : "Registration expired before the room filled. Full stakes returned. Host fee · 0."
+              : g.result.timeout
+                ? (g.result.timeout === "round"
+                    ? "Round limit"
+                    : "Turn timeout") +
+                  " during " +
+                  g.result.missing +
+                  " · " +
+                  (g.result.pending?.map(name).join(", ") ||
+                    "No required seats")
+                : g.result.status === "incomplete"
+                  ? "No winner. Each seat receives its stake less the 4% host fee."
+                  : "Returns include the original deposit where applicable."}
           </p>
           {Object.entries(g.result.waived || {}).map(([p, reason]) => (
             <p key={p}>

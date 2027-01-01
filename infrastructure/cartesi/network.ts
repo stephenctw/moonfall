@@ -47,10 +47,12 @@ export async function inspect(game = "", cached?: Game, filters?: object) {
     signal: AbortSignal.timeout(10000),
     body: query ?? game,
   });
+  if (!res.ok) throw Error("Waiting for the Cartesi node");
   const { reports } = await res.json();
   if (!reports?.length) throw Error("Waiting for the Cartesi node");
   const data = JSON.parse(hexToString(reports[0].payload));
-  if (game && data.settled) return readArchive(nodeUrl, app, data, cached);
+  if (game && data.settled === true)
+    return readArchive(nodeUrl, app, data, cached);
   if (!game) {
     if (
       data.assets?.chain !== chain.id ||

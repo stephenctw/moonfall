@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [test, test-dispute]
+        check: [test, test-dispute, test-lifecycle]
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -29,7 +29,7 @@ jobs:
       - uses: docker/setup-buildx-action@v4.4.1
       - run: python3 -m pip install cryptography
       - run: npm ci --no-audit --no-fund
-      - if: matrix.check == 'test'
+      - if: matrix.check != 'test-dispute'
         run: node_modules/.bin/playwright install --with-deps chromium --only-shell
       - run: ./start devnet --${{ matrix.check }}
       - if: failure()

@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 
 from infrastructure.tokens.assets import UNIT, Assets
 from infrastructure.validation import require
@@ -16,6 +16,22 @@ from .rewards import INITIAL, payouts, validate_stake
 from .rules import PACK_SEATS, SESSION_ACTIONS
 
 
+@dataclass(slots=True)
+class Settlement:
+    """Keep the digest in binary and allocate challenger storage only on demand."""
+
+    output: int
+    digest: bytes
+    challenges: tuple[str, ...] = ()
+
+    def view(self):
+        return {
+            "output": self.output,
+            "digest": self.digest.hex(),
+            "challenges": list(self.challenges),
+        }
+
+
 class Registry:
     def __init__(self, assets=None):
         self.assets = Assets(assets) if assets else None
@@ -25,6 +41,9 @@ class Registry:
         self.sessions = {}
         # Room IDs stay reserved so delayed inputs cannot affect a new match.
         self.settled = {}
+        self.statistics = dict.fromkeys(
+            ("verified", "pack", "challenges", "challenged", "returns", "fees"), 0
+        )
 
     def initial_moderator(self, actor):
         return ""
@@ -36,11 +55,15 @@ class Registry:
         receipt = {}
         if self.assets:
             require(game.result.get("credited") and output is not None)
-            receipt = {
-                "output": output,
-                "digest": hashlib.sha256(replay.encode()).hexdigest(),
-                "challenges": [],
-            }
+            receipt = Settlement(output, hashlib.sha256(replay.encode()).digest())
+            # Update only after the settlement notice has been accepted. Never
+            # retain roles, names or extra per-match data for public statistics.
+            paid = game.result["payouts"]
+            fees = paid.get("deployer", 0)
+            self.statistics["verified"] += game.result["status"] == "verified"
+            self.statistics["pack"] += game.capacity == 9
+            self.statistics["returns"] += sum(paid.values()) - fees
+            self.statistics["fees"] += fees
         self.settled[room] = receipt
         self.sessions.pop(room, None)
         del self.games[room]
@@ -56,11 +79,25 @@ class Registry:
             start = int(room[9:]) * 50
             records = self.assets.outputs[start : start + 50]
             return [{"output": r["output"], "amount": r["amount"]} for r in records]
+        if room == "@statistics":
+            require(self.assets)
+            return {
+                **self.statistics,
+                "returns": str(self.statistics["returns"]),
+                "fees": str(self.statistics["fees"]),
+                "settled": len(self.settled),
+                "active": len(self.games),
+                "vouchers": len(self.assets.outputs),
+                "issued": str(self.assets.issued),
+                "chain": self.assets.settings["chain"],
+                "token": self.assets.settings["token"],
+            }
         if room == "@accounting":
             return accounting(self)
         if room:
             if room in self.settled:
-                return {"id": room, "settled": True, **self.settled[room]}
+                details = self.settled[room].view() if self.assets else {}
+                return {"id": room, "settled": True, **details}
             require(room in self.games, "Room not found")
             g = self.games[room]
             return {
@@ -125,12 +162,12 @@ class Registry:
             replay = cmd.get("replay")
             require(
                 isinstance(replay, str)
-                and hashlib.sha256(replay.encode()).hexdigest() == receipt["digest"],
+                and hashlib.sha256(replay.encode()).digest() == receipt.digest,
                 "Replay does not match settlement",
             )
             g = Game(**json.loads(replay))
             require(g.id == room and g.phase == Phase.CLOSED)
-            g.challenges = list(receipt["challenges"])
+            g.challenges = list(receipt.challenges)
         elif action == "create":
             require(room not in self.games, "Room already exists")
             stake = cmd.get("stake")
@@ -282,7 +319,9 @@ class Registry:
         elif "session" in cmd:
             self.sessions.setdefault(room, {})[actor] = cmd["session"]
         if receipt is not None:
-            receipt["challenges"] = g.challenges
+            self.statistics["challenges"] += 1
+            self.statistics["challenged"] += len(g.challenges) == 1
+            receipt.challenges = tuple(g.challenges)
         else:
             self.games[room] = g
         if charge:

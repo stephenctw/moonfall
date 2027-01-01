@@ -79,3 +79,25 @@ test("living players get exclusive time then an open floor", () => {
   assert.ok(!canSpeak(g, "m", 145));
   assert.ok(canSpeak({ ...g, revotes: 1 }, "b", 100));
 });
+
+test("two minutes of text after role reveal, with no moderator, spectators, audio or wolf chat", async () => {
+  const { canText } =
+    await import("../../infrastructure/networking/speech.mjs");
+  const g = {
+    phase: "closed",
+    keys: { v: 1, w: 2, m: 3 },
+    moderator: "m",
+    result: { time: 1000, roles: { v: "V", w: "W" } },
+  };
+  for (const p of ["v", "w"]) {
+    assert.ok(canText(g, p, 1000));
+    assert.ok(canText(g, p, 1119));
+    assert.equal(canText(g, p, 1120), false);
+    assert.equal(canSpeak(g, p), false);
+  }
+  assert.equal(canWhisper(g, "w", "v"), false);
+  assert.equal(canText(g, "m", 1050), false);
+  assert.equal(canText(g, "x", 1050), false);
+  delete g.result.roles;
+  assert.equal(canText(g, "v", 1050), false);
+});

@@ -1,3 +1,7 @@
+import { useChinese, rolesZh } from "./Language";
+import { inspect } from "../../infrastructure/cartesi/network";
+import { remote } from "../../infrastructure/deployment/deployment";
+import { ReplayLink, sharedPosition } from "./ReplayLink";
 import { labels } from "./Scene";
 import {
   app,
@@ -36,9 +40,28 @@ function casualties(e: Event): string[] {
       ? e.value
       : ((e.value as { fallen?: string[] }).fallen ?? []);
 }
-function summary(e: Event, name: (address: string) => string) {
+function summary(e: Event, name: (address: string) => string, zh: boolean) {
   const actor =
     e.actor === "0x" + "0".repeat(40) ? "Practice timer" : name(e.actor);
+  if (zh) {
+    const actions: Record<string, string> = {
+      join: "報名",
+      draw: "公開抽籤資料",
+      deal: "發送加密身分",
+      confirm: "確認身分",
+      move: "送出加密行動",
+      check: e.value === "finish" ? "請求最終驗證" : "遊戲繼續",
+      vote: "投給 " + name(String(e.value)),
+      kill:
+        typeof e.value === "string"
+          ? "公佈受害者 " + name(e.value)
+          : !Array.isArray(e.value) && !("fallen" in (e.value as object))
+            ? "發送私人報告"
+            : "出局 · " + (casualties(e).map(name).join("、") || "無人"),
+      timeout: "逾時",
+    };
+    return actor + " · " + (actions[e.action] ?? e.action);
+  }
   const detail: Record<string, string> = {
     join: "registered",
     draw: "opened a draw commitment",
@@ -234,10 +257,63 @@ function AuditWalkthrough({
   );
 }
 function ExportMatch({ g }: { g: Game }) {
-  function save() {
+  const zh = useChinese();
+  const [result, report] = useState("");
+  const [checking, wait] = useState(false);
+  function transcript() {
     const { pending, at_risk, sessions, replay, ...game } = g;
-    const raw =
-      replay ?? JSON.stringify(game, (k, v) => (k === "now" ? undefined : v));
+    return (
+      replay ?? JSON.stringify(game, (k, v) => (k === "now" ? undefined : v))
+    );
+  }
+  async function verify() {
+    wait(true);
+    report("");
+    try {
+      const raw = transcript();
+      if (remote) {
+        const fresh = await inspect(g.id);
+        if (!fresh.replay || fresh.replay !== raw) throw Error();
+        report(
+          zh
+            ? "已重新讀取並比對節點的結算紀錄與摘要。完整規則驗證請執行下方指令。"
+            : "Transcript matches the freshly fetched node notice and digest. Run the command below for full rules verification.",
+        );
+      } else {
+        const response = await fetch("/verify-match", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: raw,
+          signal: AbortSignal.timeout(18000),
+        });
+        if (!response.ok) throw Error();
+        const data = await response.json();
+        if (
+          data.room !== g.id ||
+          data.status !== g.result.status ||
+          data.events !== g.history.length
+        )
+          throw Error();
+        report(
+          (zh ? "本機重播與派彩一致" : "Local replay and payouts agree") +
+            " · " +
+            data.status +
+            " · SHA-256 " +
+            data.sha256,
+        );
+      }
+    } catch {
+      report(
+        zh
+          ? "無法確認結果。請下載紀錄並使用下方指令。"
+          : "Could not confirm the result. Download the transcript and run the command below.",
+      );
+    } finally {
+      wait(false);
+    }
+  }
+  function save() {
+    const raw = transcript();
     const url = URL.createObjectURL(
       new Blob([raw], { type: "application/json" }),
     );
@@ -249,13 +325,31 @@ function ExportMatch({ g }: { g: Game }) {
   }
   return (
     <details>
-      <summary>Verify independently</summary>
+      <summary>{zh ? "獨立驗證" : "Verify independently"}</summary>
+      <button disabled={checking} onClick={verify}>
+        {checking
+          ? zh
+            ? "驗證中…"
+            : "Checking…"
+          : remote
+            ? zh
+              ? "重新比對結算摘要"
+              : "Recheck notice digest"
+            : zh
+              ? "在本機驗證規則與派彩"
+              : "Run local replay"}
+      </button>
+      <p role="status" style={{ overflowWrap: "anywhere" }}>
+        {result}
+      </p>
       <p>
         This completed transcript includes public one-game audit evidence. Keep
         the original bytes for digest comparison.
       </p>
-      <button onClick={save}>Download transcript</button>
-      <p>Run in the Moonfall repository</p>
+      <button onClick={save}>
+        {zh ? "下載對局紀錄" : "Download transcript"}
+      </button>
+      <p>{zh ? "在 Moonfall 專案中執行" : "Run in the Moonfall repository"}</p>
       <code>./start verify-match {g.id}.json</code>
       <p>
         Replay checks game rules and payouts. An in-game challenge reruns those
@@ -306,10 +400,17 @@ function revealed(g: Game, index: number, name: (p: string) => string) {
 }
 
 export function Replay(props: Props) {
+  const zh = useChinese();
   const name = usePlayerName();
   const { g } = props;
-  const [cursor, seek] = useState<number>(),
+  const [cursor, seek] = useState<number | undefined>(() => sharedPosition(g)),
     [playing, play] = useState(false);
+  useEffect(() => {
+    if (sharedPosition(g))
+      document
+        .getElementById("match-history")
+        ?.scrollIntoView({ block: "center" });
+  }, [g.id]);
   const end = g.history.length;
   const position = Math.min(cursor ?? end, end);
   const events = g.history.slice(0, position);
@@ -349,15 +450,20 @@ export function Replay(props: Props) {
           <Activity {...props} />
         </details>
       )}
-      {g.phase === "closed" && <ExportMatch g={g} />}
+      {g.phase === "closed" && (
+        <>
+          <ExportMatch key={g.id} g={g} />
+          <Ballots g={g} go={go} />
+        </>
+      )}
       {g.phase === "closed" && g.result.roles && (
         <article>
-          <h2>Roles and revealed actions</h2>
+          <h2>{zh ? "身分及行動揭曉" : "Roles and revealed actions"}</h2>
           <AuditWalkthrough g={g} conflict={conflict} go={go} />
           <p>{name(g.moderator)} · Moderator</p>
           {Object.entries(g.result.roles).map(([p, r]) => (
             <span className="role-chip" key={p}>
-              {name(p)} · {labels[r] ?? "Invalid"}
+              {name(p)} · {(zh ? rolesZh : labels)[r] ?? "Invalid"}
             </span>
           ))}
           {jumped?.expected && (
@@ -387,15 +493,17 @@ export function Replay(props: Props) {
             </section>
           )}
           <details>
-            <summary>Reveal chronological actions</summary>
+            <summary>
+              {zh ? "依時間顯示行動" : "Reveal chronological actions"}
+            </summary>
             {g.history.map((e, i) => (
               <button className="quiet" key={i} onClick={() => go(i + 1)}>
-                Turn {e.turn} ·{" "}
+                {zh ? "回合" : "Turn"} {e.turn} ·{" "}
                 {e.action === "move"
                   ? name(e.actor) +
                     " · " +
                     (revealed(g, i, name) || "Order unavailable")
-                  : summary(e, name)}
+                  : summary(e, name, zh)}
               </button>
             ))}
           </details>
@@ -403,7 +511,7 @@ export function Replay(props: Props) {
       )}
       <article className="review" id="match-history">
         <div className="bar">
-          <h2>Match history</h2>
+          <h2>{zh ? "對局紀錄" : "Match history"}</h2>
           <small>
             {position} / {end}
           </small>
@@ -462,7 +570,7 @@ export function Replay(props: Props) {
           })}
         </div>
         <p aria-live="polite">
-          Turn {event.turn} · {summary(event, name)}{" "}
+          {zh ? "回合" : "Turn"} {event.turn} · {summary(event, name, zh)}{" "}
           {revealed(g, position - 1, name)}
         </p>
         {position === conflict + 1 && jumped?.expected && (
@@ -471,6 +579,7 @@ export function Replay(props: Props) {
             moderator announced {name(jumped.actual!)}.
           </strong>
         )}
+        {g.phase === "closed" && <ReplayLink g={g} position={position} />}
         <input
           aria-label="Replay position"
           type="range"
@@ -485,7 +594,7 @@ export function Replay(props: Props) {
             disabled={position <= 1}
             onClick={() => go(position - 1)}
           >
-            Previous
+            {zh ? "上一步" : "Previous"}
           </button>
           <button
             onClick={() => {
@@ -493,31 +602,84 @@ export function Replay(props: Props) {
               play(!playing);
             }}
           >
-            {playing ? "Pause" : "Play replay"}
+            {zh
+              ? playing
+                ? "暫停"
+                : "播放重播"
+              : playing
+                ? "Pause"
+                : "Play replay"}
           </button>
           <button
             className="quiet"
             disabled={position === end}
             onClick={() => go(position + 1)}
           >
-            Next
+            {zh ? "下一步" : "Next"}
           </button>
           {conflict >= 0 && (
             <button onClick={() => go(conflict + 1)}>
-              Jump to discrepancy
+              {zh ? "前往爭議事件" : "Jump to discrepancy"}
             </button>
           )}
         </div>
         <details>
-          <summary>Event log</summary>
+          <summary>{zh ? "事件紀錄" : "Event log"}</summary>
           {events.map((e, i) => (
             <button key={i} className="quiet" onClick={() => go(i + 1)}>
-              Turn {e.turn} · {summary(e, name)}
+              {zh ? "回合" : "Turn"} {e.turn} · {summary(e, name, zh)}
             </button>
           ))}
         </details>
       </article>
       <Inspector {...props} />
     </>
+  );
+}
+
+function Ballots({ g, go }: { g: Game; go: (step: number) => void }) {
+  const zh = useChinese(),
+    name = usePlayerName();
+  const turns = new Map<
+    number,
+    { last: number; counts: Map<string, number>; total: number }
+  >();
+  g.history.forEach((e, i) => {
+    if (e.action !== "vote" || typeof e.value !== "string") return;
+    const ballot = turns.get(e.turn) ?? {
+      last: 0,
+      counts: new Map<string, number>(),
+      total: 0,
+    };
+    ballot.counts.set(e.value, (ballot.counts.get(e.value) ?? 0) + 1);
+    ballot.last = i + 1;
+    ballot.total++;
+    turns.set(e.turn, ballot);
+  });
+  if (!turns.size) return null;
+  return (
+    <details>
+      <summary>
+        {zh ? "投票分析" : "Voting breakdown"} · {turns.size}
+      </summary>
+      {[...turns].map(([turn, b]) => (
+        <section key={turn}>
+          <h3>
+            {zh ? "回合" : "Turn"} {turn} · {b.total} {zh ? "票" : "votes"}
+          </h3>
+          {[...b.counts]
+            .sort((a, b) => b[1] - a[1])
+            .map(([p, count]) => (
+              <label key={p}>
+                {name(p)} · {count}/{b.total}
+                <progress value={count} max={b.total} />
+              </label>
+            ))}
+          <button className="quiet" onClick={() => go(b.last)}>
+            {zh ? "前往最後一票" : "Jump to last ballot"}
+          </button>
+        </section>
+      ))}
+    </details>
   );
 }

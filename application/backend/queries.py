@@ -75,6 +75,23 @@ def lobby(state, query):
         "withdrawals": {who: records[max(0, end - PAGE_SIZE) : end][::-1]},
         "nonce": len(records),
         "locked": sum(g.locked(who) for g in mine() if not g.result),
+        # Returning wallets need their rooms even when another seat is acting
+        # and the room is beyond the currently visible lobby page.
+        "resume": [
+            {
+                "id": g.id,
+                "phase": g.phase,
+                "deadline": g.deadline,
+                "moderating": g.moderator == who,
+            }
+            for g in nsmallest(
+                5,
+                (g for g in mine() if not g.result),
+                key=lambda g: (who not in g.pending, g.deadline),
+            )
+        ]
+        if who and query.get("resume")
+        else [],
         "turns": [
             summary(g)
             for g in nsmallest(

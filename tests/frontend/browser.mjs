@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { packTable } from "./pack-table.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
@@ -236,8 +237,8 @@ async function match(scenario) {
   const checkVictory = async (i) => {
     await seat(moderator);
     // Allow the moderator's 15-second last words window before auto-check.
-    const until = Date.now() + 24000;
-    while ((await inspect()).phase === "check" && Date.now() < until)
+    const until = performance.now() + 24000;
+    while ((await inspect()).phase === "check" && performance.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 200));
     const game = await inspect();
     assert.equal(game.victim, address(i));
@@ -344,21 +345,25 @@ async function match(scenario) {
     }
     // Simulate a modified client at the transport boundary. The real UI
     // must always choose the legitimate victim and offer no target override.
-    if (announced !== target)
-      await page.route(
-        "**/play",
-        async (route) => {
-          const body = route.request().postDataJSON();
-          assert.equal(body.command.action, "kill");
-          assert.equal(body.command.value, address(target));
-          body.command.value = address(announced);
-          await route.continue({ postData: JSON.stringify(body) });
-        },
-        { times: 1 },
-      );
+    await page.route(
+      "**/play",
+      async (route) => {
+        const body = route.request().postDataJSON();
+        assert.equal(body.command.action, "kill");
+        assert.equal(body.command.value, address(target));
+        // A winning night can immediately close the table. Check the active
+        // moderator UI while this request still holds the resolution open.
+        await page
+          .getByRole("region", { name: "Moderator dashboard" })
+          .waitFor();
+        assert.equal(await page.getByLabel("Target").count(), 0);
+        if (announced === target) return route.continue();
+        body.command.value = address(announced);
+        await route.continue({ postData: JSON.stringify(body) });
+      },
+      { times: 1 },
+    );
     await automatic(moderator, "kill");
-    await page.getByRole("region", { name: "Moderator dashboard" }).waitFor();
-    assert.equal(await page.getByLabel("Target").count(), 0);
     assert.equal((await inspect()).victim, address(announced));
     await checkVictory(announced);
   };
@@ -381,13 +386,36 @@ async function match(scenario) {
         await guide.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       );
       await page.setViewportSize({ width: 1280, height: 820 });
+      await guide.getByRole("button", { name: "Role practice" }).click();
+      await guide.locator(".answer").first().click();
+      await guide.getByText(/Try again/).waitFor();
+      for (const index of [1, 2, 0, 1, 0, 2]) {
+        await guide.locator(".answer").nth(index).click();
+        if (await guide.getByText("Next role").count())
+          await guide.getByText("Next role").click();
+      }
+      await guide.getByText(/All six complete/).waitFor();
+      await guide.locator(".language").click();
+      await guide.getByText(/全部完成/).waitFor();
+      await guide.getByRole("button", { name: "九人局", exact: true }).click();
+      await guide.getByText(/屠邊制/).waitFor();
+      assert.ok(
+        await guide.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
       await page.keyboard.press("Escape");
+      await page.reload();
+      await page.getByRole("heading", { name: "找出狼人。" }).waitFor();
+      await page.locator(".language-bar > .language").click();
       await page.getByRole("dialog").waitFor({ state: "hidden" });
       await page.getByLabel("Table size").selectOption("9");
       await page.getByLabel("Seat deposit").selectOption("1");
       await page.getByLabel("Gas price").fill("0.1");
-      await page.getByText("Each seat · 2500 test CTSI").waitFor();
-      await page.getByText(/winning wolf 6840/).waitFor();
+      await page.getByText("Each seat · 3000 test CTSI").waitFor();
+      await page
+        .getByText(
+          /fallen teammates\) 120, losing village -330, losing wolf -1230/,
+        )
+        .waitFor();
       await page.getByLabel("Table size").selectOption("6");
       await page.getByText("No deposit required").waitFor();
     }
@@ -631,6 +659,31 @@ async function match(scenario) {
       await page.getByText("Walk through the audit").click();
       await page.getByText("Continue walkthrough").click();
       await page.getByText(/Compare the two highlighted/).waitFor();
+      await page.getByText("Share result and replay").click();
+      const replay = new URL(await page.getByLabel("Replay link").inputValue());
+      assert.deepEqual(
+        [...replay.searchParams.keys()],
+        ["room", "watch", "event"],
+      );
+      assert.equal(replay.searchParams.get("room"), room);
+      const spectator = await browser.newPage();
+      try {
+        await spectator.goto(replay.href);
+        await spectator.getByText(/Replay evidence/).waitFor({ timeout: 8000 });
+        assert.equal(
+          await spectator.getByLabel("Replay position").inputValue(),
+          replay.searchParams.get("event"),
+        );
+        assert.equal(
+          await spectator
+            .getByRole("button", { name: "Challenge", exact: true })
+            .count(),
+          0,
+        );
+      } finally {
+        await spectator.close();
+      }
+      await page.getByText("Share result and replay").click();
       await page.getByText("Walk through the audit").click();
     }
     await page.getByText("Reveal chronological actions").click();
@@ -647,11 +700,11 @@ async function match(scenario) {
     assert.equal(result.payouts.deployer, 600);
     assert.equal(
       result.payouts[address(wolf)],
-      cheated ? 2880 : expectedWinner === "wolf" ? 4400 : 0,
+      cheated ? 2880 : expectedWinner === "wolf" ? 2800 : 400,
     );
     assert.equal(
       result.payouts[address(killed)],
-      cheated ? 2880 : expectedWinner === "wolf" ? 1800 : 2900,
+      cheated ? 2880 : expectedWinner === "wolf" ? 2200 : 2800,
     );
     if (cheated) {
       await page.getByText(/Wrong victim/).waitFor();
@@ -791,6 +844,7 @@ async function crashRecovery() {
   }
 }
 try {
+  await packTable(browser, url);
   await crashRecovery();
   for (const scenario of ["village", "dishonest", "wolf", "deadlock"])
     await match(scenario);

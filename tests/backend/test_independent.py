@@ -7,6 +7,18 @@ from tests.backend.transcript import completed
 
 
 class Independent(unittest.TestCase):
+    def test_playground(self):
+        from tests.backend.playground import simulate
+
+        for mode in ("pack", "village", "dishonest", "timeout"):
+            for stake in (0, 2500):
+                raw, report = simulate(mode, stake)
+                self.assertEqual(check(raw), report)
+                self.assertEqual(
+                    sum(report["payouts"].values()),
+                    stake * (9 if mode == "pack" else 6),
+                )
+
     def test_closed_transcripts(self):
         for honest in [False, True]:
             game = completed("replay", honest=honest).game

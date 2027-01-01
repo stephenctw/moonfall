@@ -1,6 +1,13 @@
 import type { Game } from "../../application/frontend/model";
+import { useChinese, localMessage } from "../../application/frontend/Language";
 import { teammate, wolfMessage } from "../../application/frontend/crypto";
-import { canSpeak, canWhisper, lastWords } from "./speech.mjs";
+import {
+  canText,
+  canSpeak,
+  canWhisper,
+  lastWords,
+  discussionEnds,
+} from "./speech.mjs";
 import { app, chatUrl } from "../deployment/deployment";
 import { useEffect, useRef, useState } from "react";
 import { stringToHex } from "viem";
@@ -9,12 +16,21 @@ import { usePlayerName } from "./players";
 
 type Line = { actor: string; text: string };
 
-export function Chat({ game, who }: { game: Game; who: string }) {
+export function Chat({
+  game,
+  who,
+  now,
+}: {
+  game: Game;
+  who: string;
+  now: number;
+}) {
   const room = game.id;
   const latest = useRef(game);
   latest.current = game;
   const moderator = game.moderator === who;
-  const allowed = canSpeak(game, who);
+  const closed = game.phase === "closed";
+  const allowed = canText(game, who, now);
   const [mate, setMate] = useState("");
   const [privateLines, record] = useState<Line[]>([]);
   const [draft, compose] = useState("");
@@ -38,6 +54,7 @@ export function Chat({ game, who }: { game: Game; who: string }) {
       active = false;
     };
   }, [game.turn, who]);
+  const zh = useChinese();
   const whisper = mate && canWhisper(game, who, mate);
   const name = usePlayerName();
   if (!chatUrl) return null;
@@ -67,8 +84,8 @@ export function Chat({ game, who }: { game: Game; who: string }) {
     [],
   );
   useEffect(() => {
-    if (!allowed) stop();
-  }, [allowed]);
+    if (!allowed || closed) stop();
+  }, [allowed, closed]);
   function listen(data: ArrayBuffer) {
     const ctx = context.current;
     if (!ctx) return;
@@ -202,13 +219,31 @@ export function Chat({ game, who }: { game: Game; who: string }) {
   return (
     <article id="chat" className="chat">
       <div className="bar">
-        <h2>Village chat</h2>
-        <button onClick={join}>{state}</button>
+        <h2>
+          {closed
+            ? zh
+              ? "賽後討論"
+              : "Post-game discussion"
+            : zh
+              ? "村莊聊天室"
+              : "Village chat"}
+        </h2>
+        <button onClick={join}>{localMessage(state, zh)}</button>
       </div>
       <p>
-        {moderator
-          ? "Moderator · Read and listen only. Your microphone is disabled."
-          : "Off-chain · The server relays live text and audio to room members."}
+        {closed
+          ? (zh
+              ? "僅限文字，主持人唯讀 · "
+              : "Text only · Moderator read-only · ") +
+            Math.max(0, discussionEnds(game) - now) +
+            "s"
+          : moderator
+            ? zh
+              ? "主持人只能閱讀與聆聽，麥克風已停用。"
+              : "Moderator · Read and listen only. Your microphone is disabled."
+            : zh
+              ? "鏈下聊天，文字與語音由伺服器即時轉送。"
+              : "Off-chain · The server relays live text and audio to room members."}
       </p>
       {error && <p>{error}</p>}
       {state === "Leave chat" && (
@@ -237,32 +272,42 @@ export function Chat({ game, who }: { game: Game; who: string }) {
                 compose("");
               }}
             >
-              <h3>Private wolf chat · {name(mate)}</h3>
+              <h3>
+                {zh ? "狼人密談" : "Private wolf chat"} · {name(mate)}
+              </h3>
               {privateLines.map((l, i) => (
                 <p key={i}>
                   {name(l.actor)} · {l.text}
                 </p>
               ))}
               <input
-                aria-label="Wolf message"
+                aria-label={zh ? "狼人訊息" : "Wolf message"}
                 maxLength={180}
                 value={draft}
                 onChange={(e) => compose(e.target.value)}
               />
-              <button>Send privately</button>
+              <button>{zh ? "傳送密語" : "Send privately"}</button>
             </form>
           )}
           {!allowed ? (
-            moderator ? (
+            closed ? null : moderator ? (
               <button onClick={listenOnly}>
-                {voice ? "Stop listening" : "Listen to village"}
+                {zh
+                  ? voice
+                    ? "停止聆聽"
+                    : "聆聽村莊"
+                  : voice
+                    ? "Stop listening"
+                    : "Listen to village"}
               </button>
             ) : (
-              <p>Village chat · Listen only</p>
+              <p>{zh ? "村莊聊天 · 只能聆聽" : "Village chat · Listen only"}</p>
             )
           ) : (
             <>
-              {lastWords(game).includes(who) && <p>Your last words</p>}
+              {lastWords(game).includes(who) && (
+                <p>{zh ? "你的遺言" : "Your last words"}</p>
+              )}
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -273,17 +318,25 @@ export function Chat({ game, who }: { game: Game; who: string }) {
                 }}
               >
                 <input
-                  aria-label="Chat message"
-                  placeholder="Message the village"
+                  aria-label={zh ? "聊天訊息" : "Chat message"}
+                  placeholder={zh ? "傳訊息到村莊" : "Message the village"}
                   maxLength={400}
                   value={text}
                   onChange={(e) => edit(e.target.value)}
                 />
-                <button disabled={!text.trim()}>Send</button>
+                <button disabled={!text.trim()}>{zh ? "傳送" : "Send"}</button>
               </form>
-              <button onClick={speak}>
-                {voice ? "Leave voice · Mic on" : "Join voice"}
-              </button>
+              {!closed && (
+                <button onClick={speak}>
+                  {zh
+                    ? voice
+                      ? "離開語音 · 麥克風已開啟"
+                      : "加入語音"
+                    : voice
+                      ? "Leave voice · Mic on"
+                      : "Join voice"}
+                </button>
+              )}
             </>
           )}
         </>
