@@ -11,7 +11,12 @@ class PackScenario(MatchCase):
     players = tuple(f"0x{i:040x}" for i in range(9))
 
     def command(self, *args, **kwargs):
-        return {**super().command(*args, **kwargs), "capacity": 9, "discussion": 30}
+        return {
+            **super().command(*args, **kwargs),
+            "capacity": 9,
+            "discussion": 30,
+            "fee": 50 if self.stake else 0,
+        }
 
     def setUp(self):
         self.state = Registry()

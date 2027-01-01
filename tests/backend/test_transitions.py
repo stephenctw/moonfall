@@ -296,11 +296,11 @@ class GuardTest(MatchCase):
             self.audit()["payouts"],
             {
                 mod: 2800,
-                wolf: 4400,
-                a: 1800,
-                b: 1800,
-                c: 1800,
-                d: 1800,
+                wolf: 2800,
+                a: 2200,
+                b: 2200,
+                c: 2200,
+                d: 2200,
                 "deployer": 600,
             },
         )

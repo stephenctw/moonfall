@@ -199,7 +199,7 @@ export function practice(
         capacity,
         discussion: 15,
         stake: 2500,
-        fee: 100,
+        fee: capacity === 9 ? 50 : 100,
         turn,
         action,
         value,

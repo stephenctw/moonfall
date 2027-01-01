@@ -113,7 +113,7 @@ class Hardening(MatchCase):
             if mode == "honest":
                 self.assertEqual(
                     self.state.balances,
-                    {mod: 25300, wolf: 22500, **dict.fromkeys(self.players[2:], 25400)},
+                    {mod: 25300, wolf: 22900, **dict.fromkeys(self.players[2:], 25300)},
                 )
                 self.assertEqual(self.state.assets.profit, 600 * UNIT)
             elif mode in ("lie", "missing"):

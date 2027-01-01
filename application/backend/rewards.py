@@ -12,10 +12,8 @@ INITIAL = 100_000
 
 PACK = json.loads(Path(__file__).with_name("pack-economy.json").read_text())
 PACK_HOST = PACK["hostPercent"]
-PACK_MODERATOR = 100 + PACK["moderatorBonusPercent"]
-PACK_POOL = PACK_SEATS * (100 - PACK_HOST) - PACK_MODERATOR
-# Six village winners receive the smallest possible faction share.
-PACK_MARGIN = min(PACK["moderatorBonusPercent"], PACK_POOL // 6 - 100)
+PACK_MARGIN = PACK["bonusPercent"]
+CLASSIC_MARGIN = 12
 
 
 def validate_stake(stake, fee, capacity=6):
@@ -23,7 +21,7 @@ def validate_stake(stake, fee, capacity=6):
     if stake == 0:
         require(fee == 0)
         return
-    margin = PACK_MARGIN if capacity == PACK_SEATS else 12
+    margin = PACK_MARGIN if capacity == PACK_SEATS else CLASSIC_MARGIN
     require(0 < fee and 2500 <= stake <= INITIAL // 5 and stake % 100 == 0)
     require(stake * margin >= 300 * fee, "Stake cannot cover the fee reserve")
 
@@ -35,22 +33,35 @@ def distribute(amounts, recipients, pool):
         amounts[actor] += share + (i < extra)
 
 
-def pack_returns(g, amounts):
+def verified_returns(g, amounts, fee):
+    """Pay a fixed bonus and return the balance to the losing faction.
+
+    Every normal return must be below the smallest share after a single
+    forfeiture. Otherwise a group excluding that seat can gain by aborting.
+    """
+    pack = g.capacity == PACK_SEATS
+    bonus = PACK_MARGIN if pack else CLASSIC_MARGIN
+    pot = (g.stake - fee) * g.capacity
+    reward = g.stake * (100 + bonus) // 100
+    require(reward < pot // (g.capacity - 1), "Unsafe forfeiture incentive")
     roles = g.result["roles"]
-    wolf_win = g.result["winner"] == "wolf"
+    require(isinstance(roles, dict) and set(roles) == set(g.seats), "Invalid roles")
     require(g.result["winner"] in ("wolf", "village"))
+    wolf_win = g.result["winner"] == "wolf"
     winners = [p for p in g.seats if (roles[p] == "W") == wolf_win]
-    require(len(winners) == (2 if wolf_win else 6))
-    amounts[g.moderator] = g.stake * PACK_MODERATOR // 100
+    wolves = 2 if pack else 1
+    require(len(winners) == (wolves if wolf_win else len(g.seats) - wolves))
+    losers = [p for p in g.seats if p not in winners]
+    # Preserve excess collateral from pre-draw Classic practice journals.
+    amounts[g.moderator] = reward + g.locked(g.moderator) - g.stake
     for p in g.seats:
-        amounts[p] = 0
-    distribute(amounts, winners, g.stake * PACK_POOL // 100)
+        amounts[p] = reward if p in winners else 0
+    distribute(amounts, losers, pot - (1 + len(winners)) * reward)
 
 
 def payouts(g):
     stake = g.stake
     amounts = {p: g.locked(p) for p in g.keys}
-    mod = g.moderator
     if not stake or len(g.keys) < g.capacity:
         return amounts
     pack = g.capacity == PACK_SEATS
@@ -58,16 +69,8 @@ def payouts(g):
     amounts["deployer"] = fee * g.capacity
     for p in g.keys:
         amounts[p] -= fee
-    if g.result["status"] == "verified" and pack:
-        pack_returns(g, amounts)
-    elif g.result["status"] == "verified":
-        # Keep legacy Classic moderator deposits and outcomes unchanged.
-        amounts[mod] += stake * 16 // 100
-        for p, role in g.result["roles"].items():
-            if g.result["winner"] == "wolf":
-                amounts[p] = stake * (176 if role == "W" else 72) // 100
-            else:
-                amounts[p] = stake * (0 if role == "W" else 116) // 100
+    if g.result["status"] == "verified":
+        verified_returns(g, amounts, fee)
     elif penalties := g.result.get("penalties"):
         recipients = [p for p in g.keys if p not in penalties]
         if recipients:

@@ -201,5 +201,5 @@ class ClassicDiscussion(MatchCase):
         self.check(70)
         self.send(mod, "audit", self.key(mod), 70)
         self.assertEqual(self.game.result["winner"], "village")
-        self.assertEqual(self.game.result["payouts"][b], 2900)
+        self.assertEqual(self.game.result["payouts"][b], 2800)
         self.send(b, "challenge", now=71)

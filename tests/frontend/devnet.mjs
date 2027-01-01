@@ -160,9 +160,9 @@ for (let i = 0; i < 100; i++) {
       assert.equal(game.result.status, "verified");
       assert.equal(game.result.winner, "wolf");
       assert.equal(game.result.payouts.deployer, 900);
-      assert.equal(game.result.payouts[game.moderator], 2800);
+      assert.equal(game.result.payouts[game.moderator], 2650);
       for (const [player, role] of Object.entries(game.result.roles))
-        assert.equal(game.result.payouts[player], role === "W" ? 9400 : 0);
+        assert.equal(game.result.payouts[player], role === "W" ? 2650 : 2275);
       console.log(
         "Paid Pack · nine deposits, three casualties, replay challenge and payouts passed",
       );
@@ -184,7 +184,7 @@ for (let i = 0; i < 100; i++) {
     }
     if (honest) {
       assert.equal(game.result.status, "verified");
-      assert.equal(game.result.payouts[accounts[2]], 2900);
+      assert.equal(game.result.payouts[accounts[2]], 2800);
       assert.equal(game.result.payouts.deployer, 600);
       console.log(
         "Verified player winnings and hosting fee",

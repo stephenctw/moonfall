@@ -19,7 +19,7 @@ class GameTest(MatchCase):
             self.send(c, "vote", d)
         self.vote(wolf)
         self.assertEqual(self.audit()["winner"], "village")
-        self.assertEqual(self.game.result["payouts"][a], 2900)
+        self.assertEqual(self.game.result["payouts"][a], 2800)
         self.assertEqual(self.game.result["payouts"]["deployer"], 600)
 
     def test_moderator_and_parallel_games(self):
@@ -35,7 +35,7 @@ class GameTest(MatchCase):
         self.night(a)
         self.vote(b)
         self.night(c)
-        self.assertEqual(self.audit()["payouts"][wolf], 4400)
+        self.assertEqual(self.audit()["payouts"][wolf], 2800)
         self.start("third")
         self.assertEqual(frozen, self.state.games["first"])
         self.assertEqual(self.state.balances[a], 92500)

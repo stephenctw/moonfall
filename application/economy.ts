@@ -1,17 +1,12 @@
 // Preview only. The Cartesi guest independently settles whole CTSI.
 import pack from "./backend/pack-economy.json" with { type: "json" };
 
-const poolPercent =
-  9 * (100 - pack.hostPercent) - 100 - pack.moderatorBonusPercent;
-const packMargin = Math.min(
-  pack.moderatorBonusPercent,
-  Math.floor(poolPercent / 6) - 100,
-);
+const bonus = (capacity: number) => (capacity === 9 ? pack.bonusPercent : 12);
 export const gasUnits = (capacity: number) =>
   capacity === 9 ? pack.gasUnits : 2_400_000;
 
 export function minimumStake(capacity: number, reserve: number) {
-  const margin = capacity === 9 ? packMargin : 12;
+  const margin = bonus(capacity);
   return Math.max(2500, Math.ceil((3 * reserve) / margin) * 100);
 }
 
@@ -28,15 +23,18 @@ export function validTerms(capacity: number, stake: number, fee: number) {
   );
 }
 
-// Display the lower share when a split has a whole-token remainder.
 export function preview(capacity: number, stake: number, cost: number) {
-  const packGame = capacity === 9;
-  const percent = (value: number) => (stake * value) / 100;
-  const net = (gross: number) => Math.floor(gross) - stake - cost;
+  const host = (stake * (capacity === 9 ? pack.hostPercent : 4)) / 100;
+  const profit = (stake * bonus(capacity)) / 100;
+  const wolves = capacity === 9 ? 2 : 1;
+  const loss = (count: number) =>
+    -(capacity * host + (capacity - count) * profit) / count - cost;
   return {
-    host: percent(packGame ? pack.hostPercent : 4),
-    moderator: net(percent(100 + (packGame ? pack.moderatorBonusPercent : 12))),
-    village: net(packGame ? percent(poolPercent) / 6 : percent(116)),
-    wolf: net(packGame ? percent(poolPercent) / 2 : percent(176)),
+    host,
+    moderator: profit - cost,
+    village: profit - cost,
+    wolf: profit - cost,
+    losingWolf: loss(wolves),
+    losingVillage: loss(capacity - 1 - wolves),
   };
 }
