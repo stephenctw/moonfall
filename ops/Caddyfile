@@ -1,0 +1,9 @@
+{$MOONFALL_HOST} {
+    handle_path /chat/* {
+        reverse_proxy 127.0.0.1:5274
+    }
+    handle {
+        root * /srv/moonfall/site
+        file_server
+    }
+}

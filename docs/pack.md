@@ -11,14 +11,14 @@ Set **Table size → Pack** and choose **Seat deposit**. The default has no stak
 | Result with nine stakes of 2,500 CTSI                | Return before gas | Net before gas |
 | ---------------------------------------------------- | ----------------: | -------------: |
 | Host at settlement                                   |               900 |           +900 |
-| Honest moderator after a verified game               |             2,800 |           +300 |
-| Each winning wolf                                    |             9,400 |         +6,900 |
-| Each winning village player, including special roles |    3,133 or 3,134 |   +633 or +634 |
-| Each losing player                                   |                 0 |         −2,500 |
+| Honest moderator after a verified game               |             2,650 |           +150 |
+| Each winning player, including fallen teammates      |             2,650 |           +150 |
+| Each losing wolf                                     |             1,525 |           −975 |
+| Each losing village player, including special roles  |             2,275 |           −225 |
 
-The host receives 4% of every stake. After the moderator’s payout the winning team shares 18,800, including players eliminated earlier. Remaining whole credits go to winners in registration order. A proven violation or timeout can forfeit the entire deposit. If one seat forfeits, the other eight split 21,600 equally. Only the configured operator can withdraw host profit. Players withdraw their own balances through vouchers.
+The host receives 4% of every stake. A proven violation or timeout can forfeit the entire deposit. If one seat forfeits, the other eight split 21,600 equally. Only the configured operator can withdraw host profit. Players withdraw their own balances through vouchers.
 
-The lobby budgets 4.8 million gas per Pack seat. At the example settings of 1 gwei and 125,000 CTSI per ETH the reserve is 600 CTSI and the minimum stake is 15,000. Gas prices can change. These settings are examples, not price quotes.
+The lobby budgets 4.8 million gas per Pack seat. The 6% bonus must cover at least three times the declared gas reserve. At a budgeted 0.5 gwei and 125,000 CTSI per ETH, the reserve is 300 CTSI and the minimum stake is 15,000. At 1 gwei the minimum rises to 30,000, exceeding the 20,000 cap. Gas prices can change. These settings are examples, not price quotes.
 
 ## Who wins?
 

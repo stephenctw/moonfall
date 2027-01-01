@@ -2,6 +2,26 @@
 
 Use Python 3.11+, Node.js 24 and npm. Run `./start test` for fast tests with the Python harness. For interactive games, follow [Play Devnet](../README.md#play-devnet).
 
+## Follow a game through Cartesi
+
+Open `?view=learn` on the wallet site to compare honest and dishonest reports. Use `?view=explore` to browse public games or `?view=explore&match=ROOM` for a read-only replay. Neither page needs a connected wallet. Run `./start record` to capture the dishonest moderator replay locally. The [handoff](handoff.md) covers payout and storage checks.
+
+## Run a local rules playground
+
+Start with an encrypted game driven through the Python registry. No browser, wallet or Docker service is needed. Run from the repository root.
+
+```sh
+./start playground village
+./start playground dishonest --stake 5000
+./start playground timeout
+./start playground pack --save pack-example.json
+./start verify-match pack-example.json
+```
+
+The commands print the action order, replay verdict, individual credits and host share. In the dishonest example the moderator replaces the wolf’s target with another villager. Compare the moderator's net return with the honest run. The timeout example misses a night deadline and the moderator supplies the audit. The Pack fixture ends in a wolf victory. Choose a new output filename for each saved transcript.
+
+To try a change, edit [the scenario driver](../tests/backend/playground.py) or the underlying Python rules and rerun the same command. Fresh runs generate fresh seat keys. Replay a single saved file to compare deterministic results. A changed rule may intentionally reject a transcript from an older game version.
+
 ## Give the village more time to vote
 
 1. Finish any live matches and stop your disposable devnet with Ctrl+C.

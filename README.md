@@ -4,6 +4,10 @@
 
 [Developer quickstart](docs/customizing.md) · [Interactive rules](docs/game-flow.html) · [Printable guide](docs/game-flow.pdf) · [Game map](docs/game-map.png) · [Operations and recovery](docs/operations.md)
 
+[Infrastructure handoff and release gates](docs/handoff.md) · [Local walkthrough recording](docs/handoff.md#walkthrough)
+
+**Paid rooms remain experimental.** The [payout comparison](docs/handoff.md#payout-comparison) checks whether a moderator and other seats can increase their total returns by withholding the audit. Independent review is still needed before paid launch.
+
 ## Play Devnet
 
 Use Linux or WSL with Node.js 24, npm, Python 3.11+, flock and Docker with Compose, Buildx and riscv64 emulation. Start Docker, then run
@@ -15,6 +19,8 @@ cd moonfall
 ```
 
 Open [Moonfall](http://127.0.0.1:5174/) when Vite is ready. `./start` is equivalent. The old `local` and `demo` commands now start the same stack. The first run downloads dependencies and builds the machine. The Docker Compose project is `moonfall`. The launcher starts Anvil, Rollups contracts, a Dave validator, an ERC-20 mock, the timeout keeper, chat and the UI. It gives the first nine Anvil wallets mock tokens on L1. Their game balances start at zero. No wallet setup is needed for bots. **Use a trusted machine and network.** Docker publishes port 6751 with unlocked development accounts. Keep it firewalled. Never send real assets to development addresses.
+
+Choose **繁體中文** on the landing page or inside **How to play** to switch languages without leaving the room. The guide, Pack lessons, room setup and core player actions support Traditional Chinese. Some wallet prompts, operational messages and developer tools remain in English. Open **How to play → Role practice** to try all six Pack roles with instant feedback. Lessons run locally with no wallet or stake.
 
 Local rebuilds reuse the image when its inputs and saved artifacts still match. Use `MOONFALL_REBUILD=1 ./start` to rebuild. Public deployments always build separately. Ctrl+C stops the stack. Treat local balances and matches as disposable. To attach to a node you already started, run `./start devnet 0xAPPLICATION`. This prepares local L1 wallets and leaves the existing node running on exit. See `.moonfall/devnet.log` for the managed CLI output. For a quick check without Docker, run `./start test`.
 
@@ -164,6 +170,12 @@ The command verifies the on-chain contracts, machine hash and inspected guest se
 
 The UI reserves seats on the shared WebSocket relay. Create and join use an off-chain wallet message. Leaving needs no signature. Keep the tab connected or the relay will drop your reservation. No waiting-room action sends an InputBox transaction or locks funds. A room expires after 30 minutes. The first remaining seat leads registration. Use **Quick match** to join the fullest open public table matching your size, stake, fee and discussion duration. If none matches, it creates a room. Once the room fills, every funded player checks the roster and selects **I’m ready**. Changing seats resets these confirmations. The leader then chooses **Start registration**. Each tab compares registration against the confirmed snapshot. If a tab lost the snapshot it asks you to check the terms and addresses again. The relay freezes changes for up to two minutes while waiting for the new game. If a wallet request is declined, wait for the reservation to reopen. Check wallet activity before retrying a pending transaction.
 
+To reserve a table for friends, enter the other five Classic or eight Pack wallet addresses. This restricts admission. The roster and game actions remain public. Quick match uses open tables. Reconnect with the same wallet to see up to five unfinished games, with turns needing attention first. A fresh device needs the encrypted seat backup for private actions. Opt in to turn alerts on each device and keep the tab running. Clicking a notification focuses the game. Check pending wallet transactions before resubmitting a delayed move.
+
+After a final role reveal, registered players can exchange text for two minutes. The moderator can read only. Voice and wolf messages are disabled during this window. Feedback drafts download locally. Review the text before sharing it in a public issue.
+
+Choose **Room and matchmaking language** to tag a new waiting room or restrict Quick match to English or Traditional Chinese. This preference is part of the signed reservation. It has no effect on the rules or on-chain data. **Any** accepts either language. Search, mode and stake filters narrow the visible room list on this page. Quick match uses the creation form for game terms. Once two guests join a host, the waiting room list estimates the remaining wait from elapsed time and current occupancy. Players leaving can change the estimate.
+
 The first registration creates the actual game. Everyone else selects **Register seat**. The UI checks every reserved wallet’s available L2 balance before starting. Use the shortfall prompt to prefill a Portal deposit. Wait for L2 credit after L1 confirmation. The creator registers a public list of wallets. The guest checks each join against that list and the room terms. Each accepted registration locks only that seat’s stake. Funds may change between checks and registration. The relay cannot guarantee attendance or prevent someone creating a different game with the same ID first. Check the roster and terms before signing. The registration timeout returns incomplete room stakes. Gas already spent is unrecoverable. Chat is available after registration. A relay restart drops reservations, while registered games continue independently.
 
 
@@ -195,6 +207,8 @@ Moonfall uses browser locks where supported to coordinate automatic actions acro
 ### Following a match
 
 Reopening the same tab with the same connected account can restore the active room. The relay’s moderator presence indicator shows a recent connection. It cannot guarantee a timely move. Signed rematch votes are temporary and have no effect on stakes or settlement. Enable sound for turn reminders and keep the tab open.
+
+After a game closes, move the replay slider to an event and open **Share result and replay**. The spectator link points to that exact event on the same deployment. It includes only the room ID, spectator flag and event number. Anyone who can reach the deployment can review the public evidence. Localhost links require the original computer and running game server. Download the transcript for a durable copy before resetting a disposable devnet.
 
 Use **Blockchain activity** to inspect the transcript. A completed audit can reveal roles and decrypted orders in sequence. The earnings estimate uses recent receipts on this browser and the configured CTSI per ETH rate. It excludes deposits, withdrawals and missing receipts. The transactions panel tracks deposits and withdrawals. Check the voucher status before claiming. A submitted transaction may still be waiting for execution, so check its status before retrying.
 
@@ -234,26 +248,27 @@ The final audit publishes the moderator’s one-game evidence key. Replay opens 
 
 Chain balances start at zero. Paid rooms start at 2,500 per seat. All participants post the same amount. Each registration binds the stake and gas allowance to the approved terms. Paid wallet registration requires a recent gas check, a responsive node and sufficient balance. The UI blocks registration if the local fee estimate exceeds one third of the moderator bonus. Unfilled rooms refund in full. Once a room fills, the host earns 4% of each stake at settlement, including timeouts and invalid games. Only the pinned operator can withdraw that profit.
 
-**Classic.** For six deposits of 2,500 the total is 15,000. The host gets 600 and the seats share 14,400. A verified village win pays four villagers 2,900 each and the moderator 2,800. A wolf win pays the wolf 4,400, four villagers 1,800 each and the moderator 2,800. These returns scale with the gross stake.
+Winners, including fallen teammates, and the moderator earn the same bonus on a verified result. Losing players split the remainder. The table shows returned amounts including the original stake, before gas.
 
-| Outcome at 2,500 test CTSI | Change before gas |
-|---|---:|
-| Each winning villager, including eliminated villagers | +400 |
-| Winning wolf | +1,900 |
-| Each losing villager | −700 |
-| Losing wolf | −2,500 |
-| Honest moderator | +300 |
-| Server operator | +600 |
+| Return at 2,500 CTSI per seat | Classic | Pack |
+| --- | ---: | ---: |
+| Total deposits | 15,000 | 22,500 |
+| Host fee for the room | 600 | 900 |
+| Moderator | 2,800 | 2,650 |
+| Each winning player | 2,800 | 2,650 |
+| Each losing villager or village special role | 2,200 | 2,275 |
+| Each losing wolf | 400 | 1,525 |
+| Each other seat if the moderator alone forfeits | 2,880 | 2,700 |
 
-**Pack.** At 2,500 per seat, nine deposits total 22,500. The host gets 900. A verified moderator gets 2,800. The remaining 18,800 goes to the winning faction, including fallen teammates. Each winning wolf receives 9,400. On a village win, the first two village seats in registration order receive 3,134 each and the other four receive 3,133 each. Losing players receive zero. One proven offender receives zero and the other eight receive 2,700 each after the host fee. An incomplete lobby refunds registered seats in full.
+For every stake, the highest verified payout stays below the smallest share after one forfeiture. This ensures that any group including the withholding moderator and excluding at least one seat receives less in total than after a verified win. See [the proof and limits](docs/handoff.md#payout-comparison).
 
 These are provisional game parameters. The UI and Python guest read [pack-economy.json](application/backend/pack-economy.json). Rebuild and redeploy the image and matching frontend together when changing Pack settings. Testnet tokens have no guaranteed value.
 
-The lobby reserves 2.4 million gas per Classic seat and 4.8 million per Pack seat for normal play, public ballots, retries and token transactions. Wallet mode refreshes the RPC gas price every 30 seconds and uses the higher of the entered price and 150% of the quote. The player supplies a CTSI per ETH estimate. The smallest bonus must cover three times the estimated fee. At 1 gwei and 125,000 CTSI per ETH, Classic requires 7,500 CTSI for a 300 CTSI reserve and Pack requires 15,000 CTSI for a 600 CTSI reserve. Actual costs can exceed the estimate. The rollup checks the declared fee and cannot independently price gas or tokens. Testnet tokens have no guaranteed market value.
+The lobby reserves 2.4 million gas per Classic seat and 4.8 million per Pack seat for normal play, public ballots, retries and token transactions. Wallet mode refreshes the RPC gas price every 30 seconds and uses the higher of the entered price and 150% of the quote. The player supplies a CTSI per ETH estimate. The smallest bonus must cover three times the estimated fee. At 1 gwei and 125,000 CTSI per ETH, Classic requires 7,500 CTSI for a 300 CTSI reserve and Pack would require 30,000 CTSI for a 600 CTSI reserve. This exceeds the 20,000 cap, so paid Pack is unavailable at that quote. Actual costs can exceed the estimate. The rollup checks the declared fee and cannot independently price gas or tokens. Testnet tokens have no guaranteed market value.
 
 A confirmed offender receives zero. After the host fee, the remaining participants split the entire net pool equally, including an honest moderator and eliminated players. In Classic, one offender leaves five payments of 2,880. Two offenders leave four payments of 3,600. A missed audit costs the moderator their full stake. Independent violations accumulate once per seat. An invalid Noop order does not excuse a missed vote. An invalid hunt or wrong announcement can excuse later dependent absences. If nobody is eligible for redistributed funds, everyone receives the net deposit. The operator never receives the forfeiture. No penalty reserve accumulates.
 
-Replay checks the deal, orders and victim announcements. A bad deal invalidates dependent duties, so the moderator bears responsibility for failed role delivery. A missing audit prevents verification of the hidden evidence. In that case the moderator bears the penalty. Withholding can still benefit a losing accomplice.
+Replay checks the deal, orders and victim announcements. A bad deal invalidates dependent duties, so the moderator bears responsibility for failed role delivery. A missing audit prevents verification of the hidden evidence. In that case the moderator bears the penalty. An individual accomplice can gain, but the combined payout of the moderator and accomplices cannot increase relative to a verified finish.
 
 ## Turn and round clocks
 
@@ -279,6 +294,16 @@ All required actions except lobby registration have a 30-second grace period. In
 
 The devnet launcher starts a local timeout keeper. On chain anyone can submit a timeout in MetaMask, including after the review deadline. Block timestamps decide acceptance. To exercise a late input, run `node tests/frontend/devnet.mjs 0xYOUR_APPLICATION_ADDRESS --timeout` on a funded disposable devnet. This advances the entire chain's clock by 151 seconds.
 
+## Following a game
+
+The clock uses elapsed time between server or chain samples. Changing the phone clock does not change the countdown. Returning to a background tab or changing networks triggers a refresh. A stale clock warning means the displayed time is an estimate. The guest uses input timestamps for deadlines. Reconnecting cannot extend a turn.
+
+After settlement, **Voting breakdown** groups public votes by turn, including runoffs. Choose **Jump to last ballot** to see that point in the replay. **My matches** tracks local records for the connected wallet and deployment. The win rate counts verified player wins and losses. Moderating and interrupted games do not enter the denominator.
+
+Open **Game statistics and hosting costs** on a wallet site to see the guest's cumulative counters. Seat returns include stakes. The host figure is gross fee revenue even after withdrawals. Enter cumulative operating costs in whole tokens to estimate net earnings. **Analyze gas sample** reads a local JSON file generated by `./start metrics APP ROOM [ROOM ...] > gas.json`. The selected rooms represent a sample. The UI sums the supplied file locally without uploading it. See [operations](docs/operations.md) for measurement limits.
+
+The statistics query requires the matching guest build. An older deployment can continue serving its existing games without providing these counters. Use a fresh devnet build when trying the updated backend.
+
 ## Settlement and monitoring
 
 The lobby lists active rooms in pages of 20. The guest removes the live game after emitting the settlement notice. Its compact receipt holds the notice index, replay digest and challengers. Use **Review a settled match** with the room ID to retrieve and verify the notice through the node. Each eligible seat can challenge once. A challenge never pays twice. The original InputBox inputs and notices remain public. Local bot games discard their in-memory keys when the tab closes or the player returns to the lobby. For wallet games, the browser checks a settlement notice proof against the application at a finalized Ethereum block. It keeps keys for at least 24 more hours and checks the proof again before cleanup. If a proof or RPC is unavailable, keys remain on the device.
@@ -303,10 +328,12 @@ The launcher installs Chromium if needed, builds the UI in a temporary directory
 | Python integration | Real SQLite restarts after each command, interleaved rooms, player and operator withdrawals, rejected voucher rollback and ambiguous server errors. A simulated Rollups HTTP service drives the guest dispatch loop. |
 | Node | Deployment settings, reservation races and expiry, wallet receipts, node lag, Dave status, archive validation and delayed key cleanup. Wallet tests use controlled RPC responses and the UI's TypeScript modules. |
 | Playwright | Four complete matches cover both winners, a dishonest moderator and four consecutive tied ballots. A fifth match uses six independent browser contexts, replaces a disconnected leader, runs concurrent registration and voting, then challenges from all five player seats before settlement. |
+| Pack multiplayer | Nine isolated browser sessions join a practice table. The test checks private wolf messages, conflicting attacks, a disconnected moderator, the Seer, Witch and Hunter, the vote, the host fee and a separate Python replay. |
+| Site builds | Mobile browser smoke tests compile both public profiles with placeholder addresses and intercept external requests. The devnet verifier accepts a valid Pack transcript and rejects a modified payout and a cross-origin request. |
 
 For measured gas and completion across selected rooms, see [the rehearsal checklist](docs/operations.md#mainnet-rehearsal-and-evidence).
 
-Use `./start devnet --test` to start a fresh devnet, run a paid nine-seat transcript with local Anvil accounts, bot games and wallet tests, then stop it. Use `./start devnet --test-wallet` for manual funding, six wallet registrations, reload recovery and delegated signing. Use `./start devnet --test-portal` for the wallet and bot deposit flows and a paid Pack challenge. Only automated fixtures such as `./start mock APP --fixture` bypass the interactive funding screen. Use `./start devnet --test-pack` for just the paid Pack transcript, replay challenge and payout checks. Use `./start devnet --test-dispute` for the separate conflicting-validator test. The weekly workflow runs both on isolated hosts. Run `./start test-devnet` against a running local game for seven concurrent games including Pack covering all five bot modes, both cheating cases, a missed deadline, encrypted turns, chat, challenges and real receipts. Allow several minutes for Cartesi execution.
+Use `./start devnet --test` to start a fresh devnet, run a paid nine-seat transcript with local Anvil accounts, bot games and wallet tests, then stop it. Use `./start devnet --test-wallet` for manual funding, six wallet registrations, reload recovery and delegated signing. Use `./start devnet --test-portal` for the wallet and bot deposit flows and a paid Pack challenge. Only automated fixtures such as `./start mock APP --fixture` bypass the interactive funding screen. Use `./start devnet --test-pack` for just the paid Pack transcript, replay challenge and payout checks. Use `./start devnet --test-dispute` for the separate conflicting-validator test. The weekly workflow runs the complete devnet suite, the dispute rehearsal and the separate withdrawal lifecycle on isolated hosts. Run `./start test-devnet` against a running local game for seven concurrent games including Pack covering all five bot modes, both cheating cases, a missed deadline, encrypted turns, chat, challenges and real receipts. Allow several minutes for Cartesi execution.
 
 For focused runs after setup, use `python3 -m unittest discover` or `node --test tests/frontend/*.test.mjs`. To run a single matrix, use `python3 -m unittest tests.backend.test_matrix.DeadlineMatrix`.
 
@@ -351,6 +378,13 @@ node tests/frontend/wallet-test.mjs --earnings --claim
 ```
 
 ## Reproduce a result without a wallet
+
+In local practice or the devnet development server, choose **Verify independently → Run local replay**. This checks the closed transcript and payouts in Python with no wallet request. A successful check means the replay agrees with the reported verdict, which may itself describe a violation. The verifier uses the same rules as the guest. It cannot establish L1 finality.
+
+On a public site, **Recheck notice digest** fetches the notice again and compares the archived bytes and digest from the configured node. For an independent rules check, use the downloaded file and the command below. Public builds provide no Python endpoint.
+
+**Blockchain activity → Live Dave tournament** reads the tournament for the currently sealed epoch when it contains the settlement input. The panel shows the match count and recent commitment events over at most 1,000 blocks. It refreshes every 15 seconds while open. Older events can fall outside this window. A game challenge and a validator dispute are distinct events.
+
 
 Open a closed table, choose **Walk through the audit**, then **Verify independently** and download the transcript. Use the same rules revision as the deployed game. The first command below uses the downloaded JSON offline. The second reads a running local devnet and writes a new file. On another node supply both its application address and base URL.
 

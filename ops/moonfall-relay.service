@@ -1,0 +1,21 @@
+[Unit]
+Description=Moonfall waiting rooms and chat
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=moonfall
+WorkingDirectory=/srv/moonfall/current
+EnvironmentFile=/etc/moonfall/relay.env
+ExecStart=/usr/bin/node infrastructure/networking/relay.mjs
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/srv/moonfall/current/.moonfall
+
+[Install]
+WantedBy=multi-user.target
